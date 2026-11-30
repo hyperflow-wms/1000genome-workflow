@@ -22,8 +22,8 @@
       regions:
         - name: HBB
           chromosome: "11"
-          start: 5225464
-          end: 5229395
+          start: 5246696
+          end: 5248301
       focus: deleterious
 
   - id: t3_03
@@ -36,12 +36,12 @@
       regions:
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
       focus: deleterious
 
   - id: t3_04
@@ -54,8 +54,8 @@
       regions:
         - name: APOE
           chromosome: "19"
-          start: 44905796
-          end: 44909393
+          start: 45409039
+          end: 45412650
       focus: rare
 
   - id: t3_05
@@ -96,8 +96,8 @@
       regions:
         - name: TP53
           chromosome: "17"
-          start: 7668421
-          end: 7687490
+          start: 7571720
+          end: 7590868
       focus: rare
 
   - id: t3_08
@@ -110,8 +110,8 @@
       regions:
         - name: HBB
           chromosome: "11"
-          start: 5225464
-          end: 5229395
+          start: 5246696
+          end: 5248301
       focus: common
 
   - id: t3_09
@@ -138,12 +138,12 @@
       regions:
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
       focus: all_variants
 
   - id: t3_11
@@ -156,8 +156,8 @@
       regions:
         - name: APOE
           chromosome: "19"
-          start: 44905796
-          end: 44909393
+          start: 45409039
+          end: 45412650
       focus: rare
 
   - id: t3_12
@@ -184,8 +184,8 @@
       regions:
         - name: HBB
           chromosome: "11"
-          start: 5225464
-          end: 5229395
+          start: 5246696
+          end: 5248301
       focus: common
 
   - id: t3_14
@@ -212,8 +212,8 @@
       regions:
         - name: TP53
           chromosome: "17"
-          start: 7668421
-          end: 7687490
+          start: 7571720
+          end: 7590868
       focus: rare
 
   - id: t3_16
@@ -226,12 +226,12 @@
       regions:
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
       focus: rare
 
   - id: t3_17
@@ -286,12 +286,12 @@
       regions:
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
       focus: deleterious
 
   - id: t3_21
@@ -304,8 +304,8 @@
       regions:
         - name: HBB
           chromosome: "11"
-          start: 5225464
-          end: 5229395
+          start: 5246696
+          end: 5248301
       focus: common
 
   - id: t3_22
@@ -332,8 +332,8 @@
       regions:
         - name: APOE
           chromosome: "19"
-          start: 44905796
-          end: 44909393
+          start: 45409039
+          end: 45412650
       focus: rare
 
   - id: t3_24
@@ -346,8 +346,8 @@
       regions:
         - name: TP53
           chromosome: "17"
-          start: 7668421
-          end: 7687490
+          start: 7571720
+          end: 7590868
       focus: all_variants
 
   - id: t3_25
@@ -360,12 +360,12 @@
       regions:
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
       focus: common
 
   - id: t3_26
@@ -406,8 +406,8 @@
       regions:
         - name: APOE
           chromosome: "19"
-          start: 44905796
-          end: 44909393
+          start: 45409039
+          end: 45412650
       focus: deleterious
 
   - id: t3_29
@@ -420,8 +420,8 @@
       regions:
         - name: HBB
           chromosome: "11"
-          start: 5225464
-          end: 5229395
+          start: 5246696
+          end: 5248301
       focus: all_variants
 
   - id: t3_30

@@ -41,13 +41,13 @@ Sub-populations:
 
 ### Named Genomic Regions (GRCh37/hg19 coordinates)
 - HLA: chr6:28477797-33448354 (immune function, autoimmune disease)
-- BRCA1: chr17:43044295-43125483 (breast/ovarian cancer)
-- BRCA2: chr13:32315086-32400266 (breast/ovarian cancer)
-- APOE: chr19:44905796-44909393 (Alzheimer's, cardiovascular)
+- BRCA1: chr17:41196312-41277500 (breast/ovarian cancer)
+- BRCA2: chr13:32889617-32973809 (breast/ovarian cancer)
+- APOE: chr19:45409039-45412650 (Alzheimer's, cardiovascular)
 - CYP2D6: chr22:42518900-42528000 (drug metabolism)
-- HBB: chr11:5225464-5229395 (sickle cell, thalassemia)
+- HBB: chr11:5246696-5248301 (sickle cell, thalassemia)
 - CFTR: chr7:117120017-117308718 (cystic fibrosis)
-- TP53: chr17:7668421-7687490 (cancer, Li-Fraumeni)
+- TP53: chr17:7571720-7590868 (cancer, Li-Fraumeni)
 
 ### Analysis Types: single_population, population_comparison, multi_population, region_analysis
 ### Focus: all_variants, deleterious, common, rare

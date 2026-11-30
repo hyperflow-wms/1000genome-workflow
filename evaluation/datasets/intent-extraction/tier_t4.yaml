@@ -67,12 +67,12 @@
       regions:
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
       focus: all_variants
       clarification_needed: true
 
@@ -134,8 +134,8 @@
       regions:
         - name: APOE
           chromosome: "19"
-          start: 44905796
-          end: 44909393
+          start: 45409039
+          end: 45412650
       focus: deleterious
       clarification_needed: true
 
@@ -171,8 +171,8 @@
       regions:
         - name: HBB
           chromosome: "11"
-          start: 5225464
-          end: 5229395
+          start: 5246696
+          end: 5248301
       focus: all_variants
       clarification_needed: true
 
@@ -223,8 +223,8 @@
       regions:
         - name: TP53
           chromosome: "17"
-          start: 7668421
-          end: 7687490
+          start: 7571720
+          end: 7590868
       focus: all_variants
       clarification_needed: true
 
@@ -330,16 +330,16 @@
       regions:
         - name: TP53
           chromosome: "17"
-          start: 7668421
-          end: 7687490
+          start: 7571720
+          end: 7590868
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
       focus: all_variants
       clarification_needed: true
 
@@ -353,8 +353,8 @@
       regions:
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
       focus: rare
       clarification_needed: true
 

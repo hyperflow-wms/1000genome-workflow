@@ -243,13 +243,13 @@ test_cases:
       regions:
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
           context: "breast cancer"
         - name: BRCA2
           chromosome: "13"
-          start: 32315086
-          end: 32400266
+          start: 32889617
+          end: 32973809
           context: "breast cancer"
       focus: all_variants
 
@@ -303,8 +303,8 @@ test_cases:
       regions:
         - name: BRCA1
           chromosome: "17"
-          start: 43044295
-          end: 43125483
+          start: 41196312
+          end: 41277500
           context: "breast cancer"
       focus: all_variants
 

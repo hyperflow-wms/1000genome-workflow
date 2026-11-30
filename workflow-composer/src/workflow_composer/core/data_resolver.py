@@ -48,13 +48,13 @@ CHROMOSOME_LENGTH_BP = {
 # Known genomic regions
 KNOWN_REGIONS = {
     "HLA": GenomicRegion(name="HLA", chromosome="6", start=28477797, end=33448354, context="immune function"),
-    "BRCA1": GenomicRegion(name="BRCA1", chromosome="17", start=43044295, end=43125483, context="breast cancer"),
-    "BRCA2": GenomicRegion(name="BRCA2", chromosome="13", start=32315086, end=32400266, context="breast cancer"),
-    "APOE": GenomicRegion(name="APOE", chromosome="19", start=44905796, end=44909393, context="Alzheimer's"),
+    "BRCA1": GenomicRegion(name="BRCA1", chromosome="17", start=41196312, end=41277500, context="breast cancer"),
+    "BRCA2": GenomicRegion(name="BRCA2", chromosome="13", start=32889617, end=32973809, context="breast cancer"),
+    "APOE": GenomicRegion(name="APOE", chromosome="19", start=45409039, end=45412650, context="Alzheimer's"),
     "CYP2D6": GenomicRegion(name="CYP2D6", chromosome="22", start=42518900, end=42528000, context="pharmacogenomics"),
-    "HBB": GenomicRegion(name="HBB", chromosome="11", start=5225464, end=5229395, context="sickle cell"),
+    "HBB": GenomicRegion(name="HBB", chromosome="11", start=5246696, end=5248301, context="sickle cell"),
     "CFTR": GenomicRegion(name="CFTR", chromosome="7", start=117120017, end=117308718, context="cystic fibrosis"),
-    "TP53": GenomicRegion(name="TP53", chromosome="17", start=7668421, end=7687490, context="cancer"),
+    "TP53": GenomicRegion(name="TP53", chromosome="17", start=7571720, end=7590868, context="cancer"),
 }
 
 DATA_SOURCES = {
