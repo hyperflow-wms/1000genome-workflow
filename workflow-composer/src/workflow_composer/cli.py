@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 import click
 
+from .core.data_resolver import KNOWN_REGIONS, resolve_known_regions
 from .core.models import OutputFormat, ResearchIntent
 from .core.generator import (
     generate_workflow, generate_columns_txt, copy_population_files,
@@ -235,6 +236,20 @@ def compose(question: str, model: str, output_format: str, compute_env: str,
     intent = interpret_research_question(question, config)
 
     click.echo(f"Detected: {intent.analysis_type} with {intent.populations}", err=True)
+
+    # Regions named in the region table take the table's coordinates; report
+    # each region whose coordinates changed or could not be checked.
+    model_regions = intent.regions or []
+    intent.regions = resolve_known_regions(intent.regions)
+    for given, used in zip(model_regions, intent.regions or []):
+        given_at = f"{given.chromosome}:{given.start}-{given.end}"
+        used_at = f"{used.chromosome}:{used.start}-{used.end}"
+        if given.name.upper() not in KNOWN_REGIONS:
+            click.echo(f"  Region {given.name}: not in the region table; "
+                       f"the model's coordinates {given_at} were not checked", err=True)
+        elif used_at != given_at:
+            click.echo(f"  Region {used.name}: using the region table's coordinates "
+                       f"{used_at} instead of the model's {given_at}", err=True)
 
     # Generate plan
     click.echo("Generating workflow plan...", err=True)

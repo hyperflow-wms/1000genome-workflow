@@ -83,6 +83,21 @@ def resolve_region(region_name: str) -> GenomicRegion:
     raise ValueError(f"Unknown region: {region_name}. Known regions: {list(KNOWN_REGIONS.keys())}")
 
 
+def resolve_known_regions(regions: list[GenomicRegion] | None) -> list[GenomicRegion] | None:
+    """Give each region named in KNOWN_REGIONS the table's coordinates.
+
+    A region whose name (matched case-insensitively) is a KNOWN_REGIONS key
+    is replaced by a copy of that entry; any other region is returned
+    unchanged. ``None`` returns ``None``.
+    """
+    if regions is None:
+        return None
+    return [
+        KNOWN_REGIONS[r.name.upper()].model_copy() if r.name.upper() in KNOWN_REGIONS else r
+        for r in regions
+    ]
+
+
 def should_use_remote_extraction(regions: list[GenomicRegion] | None, chromosomes: list[str]) -> bool:
     """Determine if tabix remote extraction is beneficial.
 

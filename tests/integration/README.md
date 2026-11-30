@@ -49,6 +49,13 @@ EXTRACT, but the estimator sizes all of chr1 — it predicts 1100 MB and 6.47M
 variants against an actual 10,000. Its `-y` run proceeds because `--force-yes`
 downgrades the auto-stop, not because the volume is small.
 
+After INTERPRET the harness compares the intent with the case's
+`expected_intent` and warns about each difference. Where the expected intent
+lists regions, it compares the region names, each region's chromosome and, for
+a region named in the composer's region table, the table's coordinates.
+INTERPRET gives a region named in the table the table's coordinates, as
+`compose` does; with `--mock-llm` it takes the `mock_intent` as written.
+
 ### Usage
 
 ```bash
