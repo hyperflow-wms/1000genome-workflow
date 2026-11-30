@@ -45,8 +45,8 @@ Sub-populations:
 - BRCA2: chr13:32889617-32973809 (breast/ovarian cancer)
 - APOE: chr19:45409039-45412650 (Alzheimer's, cardiovascular)
 - CYP2D6: chr22:42518900-42528000 (drug metabolism)
-- HBB: chr11:5246696-5248301 (sickle cell, thalassemia)
-- CFTR: chr7:117120017-117308718 (cystic fibrosis)
+- HBB: chr11:5246696-5248301 (sickle cell, thalassemia variants within the gene, not promoter)
+- CFTR: chr7:117120017-117308719 (cystic fibrosis)
 - TP53: chr17:7571720-7590868 (cancer, Li-Fraumeni)
 
 ### Analysis Types: single_population, population_comparison, multi_population, region_analysis

@@ -53,7 +53,7 @@ KNOWN_REGIONS = {
     "APOE": GenomicRegion(name="APOE", chromosome="19", start=45409039, end=45412650, context="Alzheimer's"),
     "CYP2D6": GenomicRegion(name="CYP2D6", chromosome="22", start=42518900, end=42528000, context="pharmacogenomics"),
     "HBB": GenomicRegion(name="HBB", chromosome="11", start=5246696, end=5248301, context="sickle cell"),
-    "CFTR": GenomicRegion(name="CFTR", chromosome="7", start=117120017, end=117308718, context="cystic fibrosis"),
+    "CFTR": GenomicRegion(name="CFTR", chromosome="7", start=117120017, end=117308719, context="cystic fibrosis"),
     "TP53": GenomicRegion(name="TP53", chromosome="17", start=7571720, end=7590868, context="cancer"),
 }
 

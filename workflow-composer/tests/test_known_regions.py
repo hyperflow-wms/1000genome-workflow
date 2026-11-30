@@ -5,11 +5,12 @@ kept elsewhere in the repository.
 The workflow reads 1000 Genomes release 20130502, which is aligned to
 GRCh37, so a region the composer resolves must carry GRCh37 coordinates.
 
-1. The BRCA1, BRCA2, APOE, HBB and TP53 entries equal NCBI Gene's GRCh37
-   annotation.
+1. The BRCA1, BRCA2, APOE, HBB, CFTR and TP53 entries equal NCBI Gene's
+   GRCh37 annotation.
 2. Every copy agrees with ``KNOWN_REGIONS``: the region table of the
-   ``genomic-regions.md`` skill, the ground-truth regions of the
-   intent-extraction dataset (the five tier files and ``queries.yaml``),
+   ``genomic-regions.md`` skill, the region list in the prompt of
+   ``evaluation/scripts/generate_queries.sh``, the ground-truth regions of
+   the intent-extraction dataset (the five tier files and ``queries.yaml``),
    and the ``mock_intent`` regions of the integration test cases. A missing
    file, or a file in which no region is found, fails the test.
 
@@ -17,6 +18,7 @@ No network access: the reference values are kept in this file.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -37,10 +39,11 @@ DATASET_FILES = [
     "queries.yaml",
 ]
 CASES_YAML = REPO_ROOT / "tests" / "integration" / "cases.yaml"
+GENERATE_QUERIES_SH = REPO_ROOT / "evaluation" / "scripts" / "generate_queries.sh"
 
 # NCBI Gene, annotation release 105 on GRCh37.p13 (assembly
 # GCF_000001405.25), from the ``locationhist`` field of
-# https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=gene&id=672,675,348,3043,7157&retmode=json
+# https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=gene&id=672,675,348,3043,1080,7157&retmode=json
 # fetched 2026-11-30. esummary positions are 0-based; the values below add 1,
 # so they are 1-based and inclusive, lowest to highest, like KNOWN_REGIONS.
 GRCH37_REFERENCE = {
@@ -49,6 +52,7 @@ GRCH37_REFERENCE = {
     "BRCA2": (675, "13", 32889617, 32973809),
     "APOE": (348, "19", 45409039, 45412650),
     "HBB": (3043, "11", 5246696, 5248301),
+    "CFTR": (1080, "7", 117120017, 117308719),
     "TP53": (7157, "17", 7571720, 7590868),
 }
 
@@ -100,6 +104,23 @@ def test_skill_table_matches_known_regions():
 
     known = _known_coordinates()
     assert {name: rows.get(name) for name in known} == known
+
+
+def test_generator_region_list_matches_known_regions():
+    entries = {}
+    in_list = False
+    for line in GENERATE_QUERIES_SH.read_text().splitlines():
+        if line.startswith("### "):
+            in_list = line.startswith("### Named Genomic Regions")
+            continue
+        # - NAME: chrC:START-END (context)
+        match = re.match(r"- (\w+): chr(\w+):(\d+)-(\d+) \(", line)
+        if in_list and match:
+            name, chromosome, start, end = match.groups()
+            entries[name] = (chromosome, int(start), int(end))
+    assert entries, f"no named regions found in {GENERATE_QUERIES_SH}"
+
+    assert entries == _known_coordinates()
 
 
 @pytest.mark.parametrize("filename", DATASET_FILES)

@@ -212,7 +212,7 @@ queries:
     - name: CFTR
       chromosome: '7'
       start: 117120017
-      end: 117308718
+      end: 117308719
     focus: all_variants
 - id: t1_18
   tier: T1
@@ -656,7 +656,7 @@ queries:
     - name: CFTR
       chromosome: '7'
       start: 117120017
-      end: 117308718
+      end: 117308719
     focus: rare
 - id: t2_22
   tier: T2
@@ -879,7 +879,7 @@ queries:
     - name: CFTR
       chromosome: '7'
       start: 117120017
-      end: 117308718
+      end: 117308719
     focus: common
 - id: t3_07
   tier: T3
@@ -1108,7 +1108,7 @@ queries:
     - name: CFTR
       chromosome: '7'
       start: 117120017
-      end: 117308718
+      end: 117308719
     focus: all_variants
 - id: t3_20
   tier: T3
@@ -1240,7 +1240,7 @@ queries:
     - name: CFTR
       chromosome: '7'
       start: 117120017
-      end: 117308718
+      end: 117308719
     focus: deleterious
 - id: t3_28
   tier: T3
@@ -1499,7 +1499,7 @@ queries:
     - name: CFTR
       chromosome: '7'
       start: 117120017
-      end: 117308718
+      end: 117308719
     focus: all_variants
     clarification_needed: true
 - id: t4_18

@@ -229,7 +229,7 @@
         - name: CFTR
           chromosome: "7"
           start: 117120017
-          end: 117308718
+          end: 117308719
       focus: rare
 
   - id: t2_22
