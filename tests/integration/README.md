@@ -40,7 +40,9 @@ Defined in `cases.yaml`:
 Both columns are what PLAN estimates, which is what the auto-stop thresholds
 weigh — not measurements. Where measured they run well over: `brca1-gbr`
 extracted 24 MB against an 8 MB estimate, and the HLA VCFs occupy 1.7 GB against
-494 MB. Treat the estimates as a routing signal, not a budget.
+494 MB. Treat the estimates as a routing signal, not a budget. The `brca1-gbr`
+24 MB was measured while the BRCA1 entry held GRCh38 coordinates, so it comes
+from a different part of chromosome 17 in this GRCh37 data, not from BRCA1.
 
 `micro` has no meaningful figure. It ships a 10,000-row extract and skips
 EXTRACT, but the estimator sizes all of chr1 — it predicts 1100 MB and 6.47M
@@ -210,9 +212,10 @@ it means the workflow that was reviewed is not the workflow that will run.
 
 The variant percentage is reported, not asserted. It normally reads a little high
 because the estimator carries a safety margin — +6.4% on the HLA region, +17.6%
-on BRCA1 — and it is worth watching: that same estimate decides where a run
-auto-stops, so drift in it misroutes those decisions with nothing else to reveal
-them.
+on BRCA1 (measured while the BRCA1 entry held GRCh38 coordinates, so on a
+different part of chromosome 17) — and it is worth watching: that same estimate
+decides where a run auto-stops, so drift in it misroutes those decisions with
+nothing else to reveal them.
 
 A large percentage means the estimate was not a preview of this run rather than
 that anything is broken. `micro` reads +64,580% because it ships a pre-truncated

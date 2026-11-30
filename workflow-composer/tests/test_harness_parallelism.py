@@ -70,9 +70,10 @@ def _hla_eur_afr_intent() -> ResearchIntent:
     )
 
 
-# ``cases.yaml``'s ``brca-breast-cancer`` fixture: two regions on different
-# chromosomes (BRCA1/chr17, BRCA2/chr13). A summed-V rule and a max-per-
-# chromosome rule diverge on this intent (chr17's region is the larger one),
+# Fixture data shaped like ``cases.yaml``'s ``brca-breast-cancer`` intent, not
+# its coordinates: two regions on different chromosomes (BRCA1/chr17,
+# BRCA2/chr13). A summed-V rule and a max-per-chromosome rule diverge on this
+# intent (chr17's region is the larger one in estimated variants),
 # which is exactly what a previous version of ``recommend_harness_parallelism``
 # got wrong -- it summed V across both regions instead of taking the max.
 BRCA1_REGION_DICT = {
