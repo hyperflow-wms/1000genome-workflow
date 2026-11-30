@@ -15,6 +15,8 @@ the coordinates of every region named in ``KNOWN_REGIONS``.
    keeps stdout pure JSON.
 3. ``validate_intent`` compares region names, chromosomes and, for regions
    named in the table, coordinates against the ``brca-breast-cancer`` case.
+   An expected region may be a bare name, may give its chromosome as an
+   int, or may give no chromosome, which is then not compared.
 4. The harness's LLM path returns the table's coordinates; its mock path
    returns the mock intent as written.
 
@@ -176,6 +178,50 @@ def test_validate_rejects_region_difference(regions, named):
 def test_expected_intent_without_regions_accepts_any_regions(regions):
     expected = {k: v for k, v in BRCA_EXPECTED_INTENT.items() if k != "regions"}
     actual = _actual_intent(regions)
+    assert test_framework.validate_intent(actual, expected) == (True, [])
+
+
+# Bare region names, the form a mock intent may use for a region in the table.
+BARE_NAMES_EXPECTED_INTENT = {**BRCA_EXPECTED_INTENT, "regions": ["BRCA1", "BRCA2"]}
+
+
+def test_validate_accepts_table_regions_for_bare_names():
+    actual = _actual_intent([TABLE_BRCA1, TABLE_BRCA2])
+    assert test_framework.validate_intent(actual, BARE_NAMES_EXPECTED_INTENT) == (True, [])
+
+
+def test_validate_names_region_missing_from_bare_names():
+    is_valid, differences = test_framework.validate_intent(
+        _actual_intent([TABLE_BRCA1]), BARE_NAMES_EXPECTED_INTENT
+    )
+    assert not is_valid
+    assert any("BRCA2" in d for d in differences), differences
+
+
+# An unquoted YAML ``chromosome: 17`` loads as an int.
+INT_CHROMOSOME_EXPECTED_INTENT = {
+    **BRCA_EXPECTED_INTENT, "regions": [{"name": "BRCA1", "chromosome": 17}],
+}
+
+
+def test_validate_accepts_table_region_for_int_chromosome():
+    actual = _actual_intent([TABLE_BRCA1])
+    assert test_framework.validate_intent(actual, INT_CHROMOSOME_EXPECTED_INTENT) == (True, [])
+
+
+def test_validate_rejects_wrong_chromosome_for_int_chromosome():
+    is_valid, differences = test_framework.validate_intent(
+        _actual_intent([{**TABLE_BRCA1, "chromosome": "14"}]), INT_CHROMOSOME_EXPECTED_INTENT
+    )
+    assert not is_valid
+    assert any(
+        all(word in d for word in ["BRCA1", "chromosome", "14"]) for d in differences
+    ), differences
+
+
+def test_expected_region_without_chromosome_accepts_table_region():
+    expected = {**BRCA_EXPECTED_INTENT, "regions": [{"name": "BRCA1"}]}
+    actual = _actual_intent([TABLE_BRCA1])
     assert test_framework.validate_intent(actual, expected) == (True, [])
 
 

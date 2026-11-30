@@ -128,10 +128,11 @@ The LLM extracts:
 
 Output: `ResearchIntent` — a structured contract for downstream phases.
 
-`compose` replaces the coordinates of every region named in the region table
-(`g1kwf regions`) with the table's coordinates before it plans. It reports on
-stderr each region whose coordinates it changed, and each region not in the
-table, whose coordinates come from the LLM unchecked.
+`compose` replaces every region named in the region table (`g1kwf regions`)
+with a copy of the table's entry (name, chromosome, coordinates and context)
+before it plans. It reports on stderr each region whose coordinates it
+changed, and each region not in the table, whose coordinates come from the
+LLM unchecked.
 
 ### PLAN — Estimate costs and generate preliminary workflow
 

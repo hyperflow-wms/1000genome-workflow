@@ -51,10 +51,12 @@ downgrades the auto-stop, not because the volume is small.
 
 After INTERPRET the harness compares the intent with the case's
 `expected_intent` and warns about each difference. Where the expected intent
-lists regions, it compares the region names, each region's chromosome and, for
-a region named in the composer's region table, the table's coordinates.
-INTERPRET gives a region named in the table the table's coordinates, as
-`compose` does; with `--mock-llm` it takes the `mock_intent` as written.
+lists regions, it compares the region names, the chromosome of each expected
+region that gives one and, for a region named in the composer's region table,
+the table's coordinates. INTERPRET replaces a region named in the table with a
+copy of the table's entry (name, chromosome, coordinates and context), as
+`compose` does; with `--mock-llm` it takes the `mock_intent`'s regions as
+written, looking up a bare region name in the table.
 
 ### Usage
 

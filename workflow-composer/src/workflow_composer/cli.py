@@ -343,8 +343,6 @@ def plan(intent_json: str, output_format: str, compute_env: str, parallelism: st
 @cli.command()
 def regions():
     """List known genomic regions."""
-    from .core.data_resolver import KNOWN_REGIONS
-
     click.echo("Known Genomic Regions:\n")
     for name, region in KNOWN_REGIONS.items():
         click.echo(f"  {name:10} chr{region.chromosome}:{region.start:,}-{region.end:,} ({region.context})")

@@ -222,8 +222,9 @@ def interpret_prompt(
 
     Returns:
         ResearchIntent as dict. On the LLM path, as in ``compose``, a region
-        named in KNOWN_REGIONS carries the table's coordinates; a mock
-        intent is returned as written.
+        named in KNOWN_REGIONS is replaced by a copy of the table's entry; a
+        mock intent's regions are returned as written, with a bare region
+        name looked up in KNOWN_REGIONS.
     """
     from workflow_composer.core.models import ResearchIntent, GenomicRegion
     from workflow_composer.core.data_resolver import KNOWN_REGIONS, resolve_known_regions
@@ -478,14 +479,19 @@ def validate_intent(actual: dict, expected: dict | None) -> tuple[bool, list[str
 
         actual_regions = actual.get("regions") or []
         actual_by_name = {r["name"].upper(): r for r in actual_regions}
-        expected_names = {r["name"].upper() for r in expected["regions"]}
+        # An expected region may be a bare name, as in a mock intent.
+        expected_regions = [
+            {"name": r} if isinstance(r, str) else r for r in expected["regions"]
+        ]
+        expected_names = {r["name"].upper() for r in expected_regions}
         if set(actual_by_name) != expected_names:
             differences.append(
                 f"regions: expected {expected_names}, got {set(actual_by_name)}"
             )
-        for region in expected["regions"]:
+        for region in expected_regions:
             got = actual_by_name.get(region["name"].upper())
-            if got is not None and got["chromosome"] != region.get("chromosome"):
+            if (got is not None and region.get("chromosome") is not None
+                    and str(got["chromosome"]) != str(region["chromosome"])):
                 differences.append(
                     f"region {region['name']} chromosome: expected "
                     f"{region.get('chromosome')}, got {got['chromosome']}"
