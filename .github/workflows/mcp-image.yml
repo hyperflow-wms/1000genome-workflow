@@ -1,8 +1,10 @@
-# Builds the workflow-composer MCP server image, checks that the server loads
-# in it, and publishes it when the change lands on main. The image tag is
-# VERSION in workflow-composer/Makefile, pushed together with latest. A tag
-# already on Docker Hub is not pushed again, so a change to the image needs a
-# new VERSION.
+# Builds the workflow-composer MCP server image, checks that the server
+# imports in it, and publishes it when the change lands on main. The image tag
+# is VERSION in workflow-composer/Makefile, pushed together with latest. A
+# version tag already on Docker Hub is not pushed again, so a change to the
+# image needs a new VERSION. The push goes ahead only when docker manifest
+# inspect reports no such manifest; any other error it reports, such as a rate
+# limit, fails the job.
 
 name: mcp-image
 
@@ -27,6 +29,11 @@ on:
 jobs:
   mcp-image:
     runs-on: ubuntu-22.04
+    # Every publishing run (a main-branch push, or a manual run with push from
+    # any ref) shares one group, so two runs never check and push at once.
+    concurrency:
+      group: mcp-image-${{ (github.event_name == 'push' || inputs.push) && 'publish' || github.ref }}
+      cancel-in-progress: false
     env:
       # Publish on a main-branch push, or when a manual run asks for it.
       DO_PUSH: ${{ github.event_name == 'push' || inputs.push }}
@@ -34,6 +41,12 @@ jobs:
       HAVE_DOCKERHUB: ${{ secrets.DOCKERHUB_USERNAME != '' }}
     steps:
       - uses: actions/checkout@v4
+
+      # The image tag, read once from workflow-composer/Makefile.
+      - name: Read VERSION
+        run: |
+          version=$(make -s -C workflow-composer --eval='print-version: ; @echo $(VERSION)' print-version)
+          echo "MCP_VERSION=$version" >> "$GITHUB_ENV"
 
       # Log in before building: pulling the base image counts against the
       # anonymous Docker Hub rate limit, which shared runners routinely exhaust.
@@ -50,29 +63,36 @@ jobs:
       - name: Show built tags
         run: docker images 'hyperflowwms/1000genome-mcp'
 
-      # The MCP server must load in the built image. The module defines
-      # server only when mcp imports, so importing server fails both when mcp
-      # is missing and when its API does not match. A failure fails the job,
-      # so nothing is pushed.
-      - name: Check the server loads
-        run: |
-          version=$(make -s -C workflow-composer --eval='print-version: ; @echo $(VERSION)' print-version)
-          docker run --rm --entrypoint python "hyperflowwms/1000genome-mcp:$version" -c "from workflow_composer.mcp_server import server"
+      # Imports the server in the built image, never a pulled one. It fails
+      # when mcp is missing or lacks the API the module uses at import, and a
+      # failure fails the job, so nothing is pushed.
+      - name: Check the server imports
+        run: docker run --rm --pull=never --entrypoint python "hyperflowwms/1000genome-mcp:$MCP_VERSION" -c "from workflow_composer.mcp_server import server"
 
-      # A published tag is never overwritten. The step asks make for VERSION
-      # and skips the push when Docker Hub already has that tag. Any failure
-      # of the inspect, such as a tag that does not exist yet, lets the push
-      # go ahead.
+      # A published version tag is never overwritten. The push goes ahead only
+      # when docker manifest inspect reports no such manifest; any other error
+      # it reports, such as a rate limit, fails the job. The check runs on pull
+      # requests too, so a VERSION that was not raised shows before the merge.
       - name: Check for a published tag
         id: published
-        if: env.DO_PUSH == 'true' && env.HAVE_DOCKERHUB == 'true'
         run: |
-          version=$(make -s -C workflow-composer --eval='print-version: ; @echo $(VERSION)' print-version)
-          if docker manifest inspect "hyperflowwms/1000genome-mcp:$version" > /dev/null; then
-            echo "::warning::hyperflowwms/1000genome-mcp:$version is already on Docker Hub, so nothing is pushed. VERSION in workflow-composer/Makefile was not raised; raise it to publish this change."
+          image="hyperflowwms/1000genome-mcp:$MCP_VERSION"
+          if out=$(docker manifest inspect "$image" 2>&1); then
+            echo "::warning::$image is already on Docker Hub, so this run does not push it. To publish a change to the image, raise VERSION in workflow-composer/Makefile."
             echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            case "$out" in
+              *"no such manifest"*)
+                echo "$image is not on Docker Hub." ;;
+              *)
+                printf '%s\n' "$out"
+                echo "::error::docker manifest inspect $image failed for a reason other than a missing tag; see the output above."
+                exit 1 ;;
+            esac
           fi
 
+      # The push sends the image built and checked above; -o image keeps make
+      # from building it again.
       - name: Push
         if: env.DO_PUSH == 'true' && env.HAVE_DOCKERHUB == 'true' && steps.published.outputs.exists != 'true'
-        run: make -C workflow-composer push
+        run: make -o image -C workflow-composer push

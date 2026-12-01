@@ -102,7 +102,7 @@ See [workflow-composer/README.md](workflow-composer/README.md) for detailed phas
 | `hyperflowwms/1000genome-mcp` | MCP server for AI integration |
 | `hyperflowwms/1000genome-data` | Input data (VCF + annotations, ~1.7GB) |
 
-CI builds `hyperflowwms/1000genome-mcp` for pull requests that change `workflow-composer/`, checks that the MCP server loads in the built image, and publishes the image when such a change lands on `main`, tagged with `VERSION` from `workflow-composer/Makefile` and with `latest`. It skips the push when that version is already on Docker Hub, so a change to the image needs a new `VERSION`. The composer's `[mcp]` extra holds `mcp` below 2, because mcp 2.x removed the decorator API that the server uses.
+CI builds `hyperflowwms/1000genome-mcp` for pull requests that change `workflow-composer/`, imports the MCP server in the built image, and publishes the image when such a change lands on `main`, tagged with `VERSION` from `workflow-composer/Makefile` and with `latest`. The import check fails when `mcp` is missing or lacks the API the server uses at import. CI pushes only when `docker manifest inspect` reports that version missing, so a change to the image needs a new `VERSION`; any other error it reports, such as a rate limit, fails the job. The composer's `[mcp]` extra holds `mcp` below 2, because the server uses the decorator API, which mcp 2.x does not provide.
 
 ## Input Data
 
