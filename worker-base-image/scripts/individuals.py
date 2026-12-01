@@ -67,10 +67,12 @@ def processing(inputfile, columfile, c, counter, stop, total):
                 continue
             fields = line.rstrip('\n').split('\t')
             try:
-                af_value = fields[7].split(';')[8].split('=')[1]
+                # The global allele frequency is the INFO key AF; flags without '=' are ignored
+                info = dict(e.split('=', 1) for e in fields[7].split(';') if '=' in e)
+                af_value = info['AF']
                 # Keep only the first value if more than one (matches the awk logic)
                 af_f = float(af_value.split(',')[0]) if ',' in af_value else float(af_value)
-            except (ValueError, IndexError):
+            except (ValueError, IndexError, KeyError):
                 continue
             row = "{0}        {1}    {2}    {3}    {4}\n".format(
                 fields[1], fields[2], fields[3], fields[4], af_value)
