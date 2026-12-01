@@ -253,14 +253,18 @@ def compose(question: str, model: str, output_format: str, compute_env: str,
 
     # Generate plan
     click.echo("Generating workflow plan...", err=True)
-    plan = plan_workflow(
-        intent=intent,
-        output_format=OutputFormat(output_format),
-        compute_environment=compute_env,
-        parallelism=parallelism,
-        ind_jobs=ind_jobs,
-        vcpus=vcpus,
-    )
+    try:
+        plan = plan_workflow(
+            intent=intent,
+            output_format=OutputFormat(output_format),
+            compute_environment=compute_env,
+            parallelism=parallelism,
+            ind_jobs=ind_jobs,
+            vcpus=vcpus,
+        )
+    except ValueError as e:
+        click.echo(f"Error: {e}", err=True)
+        raise SystemExit(1)
     click.echo(f"  {plan.execution_hints.parallelism_reason}", err=True)
 
     # Output
@@ -325,14 +329,18 @@ def plan(intent_json: str, output_format: str, compute_env: str, parallelism: st
     """
     intent = ResearchIntent.model_validate_json(intent_json)
 
-    result = plan_workflow(
-        intent=intent,
-        output_format=OutputFormat(output_format),
-        compute_environment=compute_env,
-        parallelism=parallelism,
-        ind_jobs=ind_jobs,
-        vcpus=vcpus,
-    )
+    try:
+        result = plan_workflow(
+            intent=intent,
+            output_format=OutputFormat(output_format),
+            compute_environment=compute_env,
+            parallelism=parallelism,
+            ind_jobs=ind_jobs,
+            vcpus=vcpus,
+        )
+    except ValueError as e:
+        click.echo(f"Error: {e}", err=True)
+        raise SystemExit(1)
 
     # Both dials and the reason, to stderr.
     click.echo(f"  {result.execution_hints.parallelism_reason}", err=True)

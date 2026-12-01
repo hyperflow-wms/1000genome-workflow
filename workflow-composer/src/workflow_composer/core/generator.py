@@ -588,7 +588,8 @@ def generate_workflow(
             ``individuals`` is supplied -- see below.
         name: Workflow name
         version: Workflow version
-        chromosome_filter: If provided, only process these chromosomes (e.g., ["6"] for HLA)
+        chromosome_filter: If provided, only process these chromosomes (e.g., ["6"] for HLA).
+            Raises ``ValueError`` naming each of them that ``data_csv`` lacks.
         population_filter: If provided, only use these populations (e.g., ["EUR", "AFR"])
         individuals: I, the individual count after population filtering
             (e.g. the real ``columns.txt`` sample count). When given,
@@ -617,14 +618,16 @@ def generate_workflow(
     chromosomes = load_data_csv(data_csv)
     populations = load_populations(populations_dir)
 
-    # Apply chromosome filter if specified
+    # Apply chromosome filter if specified; every chromosome in it must be in data.csv
     if chromosome_filter:
-        chromosomes = [c for c in chromosomes if c.chromosome in chromosome_filter]
-        if not chromosomes:
+        available = [c.chromosome for c in chromosomes]
+        missing = sorted(set(chromosome_filter) - set(available))
+        if missing:
             raise ValueError(
-                f"No chromosomes match filter {chromosome_filter}. "
-                f"Available: {[c.chromosome for c in load_data_csv(data_csv)]}"
+                f"Chromosomes not in {data_csv}: {missing}. "
+                f"Available: {available}"
             )
+        chromosomes = [c for c in chromosomes if c.chromosome in chromosome_filter]
 
     # Apply population filter if specified
     if population_filter:
