@@ -17,9 +17,13 @@ For ``n`` individuals:
    each individual of the first half is compared with each individual of
    the second half, and no individual is in both halves.
 
-Each check runs with 27 individuals and with 26. The script orders the
-individuals through a set, so the order differs between runs and no check
-depends on it.
+Each check runs with 27 individuals and with 26, and the script runs once
+for each count. 27 is odd, and Python's ``round(13.5)`` is 14, so a pair
+count taken with ``round(n / 2)``, with two different individuals in each
+pair, reads past the list of individuals. 26 is
+the smallest count a full run takes, because ``group_indivuals`` samples 26
+individuals. The script orders the individuals through a set, so the order
+differs between runs and no check depends on it.
 """
 from __future__ import annotations
 
@@ -78,18 +82,22 @@ def read_rows(path: Path) -> list[list[int]]:
     return [[int(value) for value in line.split()] for line in path.read_text().splitlines()]
 
 
-@pytest.fixture(params=[27, 26], ids=lambda n: f"{n}-individuals")
-def run(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[int, Path, subprocess.CompletedProcess[str]]:
-    """Run the script on ``request.param`` synthetic individuals in tmp_path."""
+@pytest.fixture(scope="module", params=[27, 26], ids=lambda n: f"{n}-individuals")
+def run(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[int, Path, subprocess.CompletedProcess[str]]:
+    """Run the script once on ``request.param`` synthetic individuals, in a
+    folder that the checks for that count share."""
     n_individuals: int = request.param
-    write_inputs(tmp_path, n_individuals)
+    folder = tmp_path_factory.mktemp(f"{n_individuals}-individuals")
+    write_inputs(folder, n_individuals)
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "-c", str(CHROMOSOME), "-pop", POP],
-        cwd=tmp_path,
+        cwd=folder,
         capture_output=True,
         text=True,
     )
-    return n_individuals, tmp_path / OUTDATA_DIR, result
+    return n_individuals, folder / OUTDATA_DIR, result
 
 
 def test_script_exits_with_status_zero(run):
