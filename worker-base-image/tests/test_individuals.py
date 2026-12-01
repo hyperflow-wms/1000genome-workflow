@@ -138,7 +138,9 @@ def run(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> tuple[Path, subprocess.CompletedProcess[str]]:
     """Run the script once over every line, in POS order, and return the
-    path of its output archive and the finished process."""
+    path of its output archive and the finished process. A failed or hung
+    run fails every test that uses it: a failed run with the script's
+    stderr, a hung run after 60 seconds."""
     folder = tmp_path_factory.mktemp("individuals")
     header = "\t".join(VCF_HEADER + INDIVIDUALS) + "\n"
     lines = sorted(
@@ -154,7 +156,10 @@ def run(
         cwd=folder,
         capture_output=True,
         text=True,
+        timeout=60,
     )
+    if result.returncode != 0:
+        pytest.fail(f"individuals.py exited with {result.returncode}:\n{result.stderr}")
     return folder / f"chr{CHROMOSOME}n-1-{n_lines}.tar.gz", result
 
 
@@ -176,3 +181,8 @@ def test_line_goes_to_the_individuals_that_its_global_af_selects(run, case):
 def test_line_without_af_is_skipped(run):
     archive, _ = run
     assert rows_at(archive, NO_AF_LINE.pos) == {name: [] for name in INDIVIDUALS}
+
+
+def test_skipped_line_is_counted(run):
+    _, result = run
+    assert "skipped 1 without a readable AF" in result.stdout

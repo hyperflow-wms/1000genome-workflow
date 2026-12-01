@@ -61,6 +61,7 @@ def processing(inputfile, columfile, c, counter, stop, total):
     tic_fill = time.perf_counter()
     buffers = [[] for _ in range(end_data)]
     n_lines = 0
+    n_skipped = 0
     with open(inputfile) as f:
         for line in itertools.islice(f, counter, ending):
             if line.startswith('#'):
@@ -73,6 +74,7 @@ def processing(inputfile, columfile, c, counter, stop, total):
                 # Keep only the first value if more than one (matches the awk logic)
                 af_f = float(af_value.split(',')[0]) if ',' in af_value else float(af_value)
             except (ValueError, IndexError, KeyError):
+                n_skipped += 1
                 continue
             row = "{0}        {1}    {2}    {3}    {4}\n".format(
                 fields[1], fields[2], fields[3], fields[4], af_value)
@@ -83,8 +85,8 @@ def processing(inputfile, columfile, c, counter, stop, total):
                     buffers[i].append(row)
             n_lines += 1
 
-    print("== Streamed {} lines, filled {} individuals in {:0.2f} sec".format(
-        n_lines, end_data, time.perf_counter() - tic_fill), flush=True)
+    print("== Kept {} lines, skipped {} without a readable AF, filled {} individuals in {:0.2f} sec".format(
+        n_lines, n_skipped, end_data, time.perf_counter() - tic_fill), flush=True)
 
     for i in range(0, end_data):
         name = columndata[i + start_data]
