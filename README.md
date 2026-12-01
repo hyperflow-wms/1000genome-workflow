@@ -102,6 +102,8 @@ See [workflow-composer/README.md](workflow-composer/README.md) for detailed phas
 | `hyperflowwms/1000genome-mcp` | MCP server for AI integration |
 | `hyperflowwms/1000genome-data` | Input data (VCF + annotations, ~1.7GB) |
 
+CI builds `hyperflowwms/1000genome-mcp` for pull requests that change `workflow-composer/`, checks that the MCP server loads in the built image, and publishes the image when such a change lands on `main`, tagged with `VERSION` from `workflow-composer/Makefile` and with `latest`. It skips the push when that version is already on Docker Hub, so a change to the image needs a new `VERSION`. The composer's `[mcp]` extra holds `mcp` below 2, because mcp 2.x removed the decorator API that the server uses.
+
 ## Input Data
 
 The workflow requires input data (~1.7GB) including VCF files, annotation files, and population sample lists.
@@ -193,7 +195,7 @@ Add to Claude Desktop configuration:
   "mcpServers": {
     "1000genome": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.0"]
+      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.4"]
     }
   }
 }
