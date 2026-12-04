@@ -159,14 +159,15 @@ class Results :
         tic = time.perf_counter()
     
         n_p = len(mutation_index_array)
-        n_pairs = int(round(n_p/2))
+        # with an odd count, the last individual of randomized_list stays unpaired
+        n_pairs = n_p // 2
         list_p = np.linspace(0, n_p - 1, n_p).astype(int)
         pairs_overlap = np.zeros((n_runs, n_pairs))
         for run in range(n_runs) :
             randomized_list = sample(list(list_p) , n_p)
             for pq in range(n_pairs) :
                 array1 = mutation_index_array[randomized_list[2*pq]]
-                array2 = mutation_index_array[randomized_list[2*pq]]
+                array2 = mutation_index_array[randomized_list[2*pq+1]]
                 pair_array = set(array1) & set(array2)
                 pairs_overlap[run][pq] = len(pair_array)
 
@@ -196,15 +197,17 @@ class Results :
         print('cross matching mutations in individuals - half with half')
         tic = time.perf_counter()
         n_p = len(mutation_index_array)
-        n_pairs = int(round(n_p/2))
-        pairs_overlap = np.zeros((n_pairs, n_pairs))
-        for run in range(n_pairs):
+        # rows: individuals 0 .. n_half-1; columns: individuals n_half .. n_p-1
+        n_half = n_p // 2
+        pairs_overlap = np.zeros((n_half, n_p - n_half))
+        for run in range(n_half):
             array1 = mutation_index_array[run]
             index =0
-            for pq in range(n_pairs+1, n_p):
+            for pq in range(n_half, n_p):
                 array2 = mutation_index_array[pq]
                 pairs_array = set(array1) & set(array2)
                 pairs_overlap[run][index]=len(pairs_array)
+                index += 1
 
         print('time: %s' % (time.perf_counter() - tic))
         return pairs_overlap
