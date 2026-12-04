@@ -12,7 +12,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = [
-    "mcp>=0.1.0",
+    "mcp>=0.1.0,<2",
 ]
 llm = [
     "litellm>=1.0",
