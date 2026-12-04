@@ -39,7 +39,7 @@ sys.path.insert(0, str(REPO_ROOT / "tests" / "integration" / "lib"))
 import test_framework  # noqa: E402  (path-inserted import)
 
 from workflow_composer.cli import cli  # noqa: E402
-from workflow_composer.core import data_resolver  # noqa: E402
+from workflow_composer.core import data_resolver, planner  # noqa: E402
 from workflow_composer.core.data_resolver import KNOWN_REGIONS  # noqa: E402
 from workflow_composer.core.models import GenomicRegion, ResearchIntent  # noqa: E402
 from workflow_composer.interpretation import llm_interpreter  # noqa: E402
@@ -105,8 +105,16 @@ def test_unknown_region_and_none_are_unchanged():
 # 2. compose plans from the table's coordinates
 # ---------------------------------------------------------------------------
 
-def test_compose_plans_from_table_coordinates(monkeypatch):
+def test_compose_plans_from_table_coordinates(monkeypatch, tmp_path):
     _stub_interpreter(monkeypatch, [GRCH38_BRCA1, TABLE_BRCA2, LCT])
+    # Plan against a data.csv that lists the chromosomes of BRCA1, BRCA2 and LCT.
+    data_csv = tmp_path / "data.csv"
+    data_csv.write_text("".join(
+        f"ALL.chr{c}.250000.vcf,250000,"
+        f"ALL.chr{c}.phase3_shapeit2_mvncall_integrated_v5.20130502.sites.annotation.vcf\n"
+        for c in ("2", "13", "17")
+    ))
+    monkeypatch.setattr(planner, "DEFAULT_DATA_CSV", data_csv)
 
     result = CliRunner().invoke(cli, [
         "compose", "Compare EUR and AFR in BRCA1, BRCA2 and LCT", "--json-only",

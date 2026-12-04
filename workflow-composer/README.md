@@ -134,6 +134,13 @@ before it plans. It reports on stderr each region whose coordinates it
 changed, and each region not in the table, whose coordinates come from the
 LLM unchecked.
 
+`compose` and `plan` build the workflow from `workflow-generator/data.csv`,
+which lists the sample files `ALL.chr<N>.250000.vcf` for chromosomes 1 to 10
+from the data image (`hyperflowwms/1000genome-data`). The workflow reads those
+files, not the requested regions; a region's coordinates appear only in the
+plan's data preparation steps and parameters. Both commands stop with an
+error that names each requested chromosome the file lacks.
+
 ### PLAN — Estimate costs and generate preliminary workflow
 
 Resolves the abstract request to concrete data sources:
