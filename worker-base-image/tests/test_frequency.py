@@ -20,8 +20,10 @@ For ``n`` individuals and every round:
 Each check runs with 30 individuals, fewer than 52, where every round draws
 all of them, and with 60, where every round draws 52. A draw that takes
 every second individual of the shuffled list draws 15 and 30. The script
-orders the individuals through a set and draws them without a fixed seed,
-so no check depends on the order or on which individuals a round draws.
+runs once for each count, and the two runs happen at the same time, since
+each writes 1,000 plots. The script orders the individuals through a set
+and draws them without a fixed seed, so no check depends on the order or
+on which individuals a round draws.
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ import io
 import subprocess
 import sys
 import tarfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -44,6 +47,7 @@ VCF_HEADER = ["#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FO
 OUTDATA_DIR = "output_no_sift"
 RANDOM_INDIV_FILE = f"random_indiv{CHROMOSOME}_sNO-SIFT_{POP}_"
 MUTATION_OVERLAP_FILE = f"Mutation_overlap_chr{CHROMOSOME}_sNO-SIFT_{POP}_"
+INDIVIDUAL_COUNTS = [30, 60]
 
 
 def individual_ids(n_individuals: int) -> list[str]:
@@ -97,22 +101,45 @@ def read_mutation_overlap(path: Path) -> dict[str, int]:
     return counts
 
 
-@pytest.fixture(scope="module", params=[30, 60], ids=lambda n: f"{n}-individuals")
+@pytest.fixture(scope="module")
+def runs(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> dict[int, tuple[Path, subprocess.CompletedProcess[str]]]:
+    """Run the script once for each of the two counts in
+    ``INDIVIDUAL_COUNTS``, both at the same time, each in its own folder of
+    synthetic inputs. Return, by count, the script's output folder and its
+    result."""
+    folders: dict[int, Path] = {}
+    for n_individuals in INDIVIDUAL_COUNTS:
+        folders[n_individuals] = tmp_path_factory.mktemp(f"{n_individuals}-individuals")
+        write_inputs(folders[n_individuals], n_individuals)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = {
+            n_individuals: executor.submit(
+                subprocess.run,
+                [sys.executable, str(SCRIPT), "-c", str(CHROMOSOME), "-pop", POP],
+                cwd=folder,
+                capture_output=True,
+                text=True,
+            )
+            for n_individuals, folder in folders.items()
+        }
+    return {
+        n_individuals: (folders[n_individuals] / OUTDATA_DIR, future.result())
+        for n_individuals, future in futures.items()
+    }
+
+
+@pytest.fixture(scope="module", params=INDIVIDUAL_COUNTS, ids=lambda n: f"{n}-individuals")
 def run(
-    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+    request: pytest.FixtureRequest,
+    runs: dict[int, tuple[Path, subprocess.CompletedProcess[str]]],
 ) -> tuple[int, Path, subprocess.CompletedProcess[str]]:
-    """Run the script once on ``request.param`` synthetic individuals, in a
-    folder that the checks for that count share."""
+    """Return the run of the script on ``request.param`` synthetic
+    individuals, whose folder the checks for that count share."""
     n_individuals: int = request.param
-    folder = tmp_path_factory.mktemp(f"{n_individuals}-individuals")
-    write_inputs(folder, n_individuals)
-    result = subprocess.run(
-        [sys.executable, str(SCRIPT), "-c", str(CHROMOSOME), "-pop", POP],
-        cwd=folder,
-        capture_output=True,
-        text=True,
-    )
-    return n_individuals, folder / OUTDATA_DIR, result
+    outdata_dir, result = runs[n_individuals]
+    return n_individuals, outdata_dir, result
 
 
 def test_script_exits_with_status_zero(run):
