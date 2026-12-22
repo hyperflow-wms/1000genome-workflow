@@ -131,6 +131,9 @@ Does NOT require `g1kwf` (workflow-composer) installed.
 bash extract-data.sh --plan plan.json --output-dir /path/to/workdir [--docker-image IMAGE]
 ```
 
+A workflow holds at most one region per chromosome, and `extract-data.sh`
+needs a JSON plan made for the `"local"` compute environment (`--env local`).
+
 **What it does:**
 1. Parses plan.json for tabix extraction commands
 2. Runs the commands (natively or via Docker)

@@ -519,6 +519,10 @@ def missing_chromosomes(intent: ResearchIntent, data_csv: Path | None = None) ->
     return sorted(set(requested_chromosomes(intent)) - available, key=_chromosome_order)
 
 
+class UnsupportedChromosomeError(ValueError):
+    """A request names a chromosome other than "1" to "22", which ``plan_workflow`` cannot plan."""
+
+
 def plan_workflow(
     intent: ResearchIntent,
     output_format: OutputFormat = OutputFormat.HYPERFLOW,
@@ -548,7 +552,26 @@ def plan_workflow(
 
     Returns:
         Complete WorkflowPlan with workflow JSON, metadata, and hints
+
+    Raises:
+        UnsupportedChromosomeError: if the request names a chromosome other
+            than "1" to "22"; its message names each such chromosome once, in
+            the order ``missing_chromosomes`` uses.
     """
+    # The plan's download steps work for chromosomes 1 to 22 only: 1000
+    # Genomes publishes no annotation file for X and Y, and any other name
+    # gives URLs that do not exist.
+    unsupported = sorted(
+        set(requested_chromosomes(intent)) - {str(c) for c in range(1, 23)},
+        key=_chromosome_order,
+    )
+    if unsupported:
+        named = "chromosome" if len(unsupported) == 1 else "chromosomes"
+        raise UnsupportedChromosomeError(
+            f"Cannot plan requested {named} {', '.join(map(repr, unsupported))}: "
+            "only chromosomes 1 to 22 can be planned."
+        )
+
     # Use defaults if paths not provided
     data_csv = data_csv or DEFAULT_DATA_CSV
     populations_dir = populations_dir or DEFAULT_POPULATIONS_DIR

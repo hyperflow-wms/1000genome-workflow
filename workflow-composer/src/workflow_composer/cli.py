@@ -23,7 +23,7 @@ from .core.generator import (
 from .core.environment import ComputeEnvironment, MEMORY_BUDGET_PRESETS
 from .core.parallelism import recommend_parallelism
 from .core import planner
-from .core.planner import plan_workflow
+from .core.planner import UnsupportedChromosomeError, plan_workflow
 
 
 @click.group()
@@ -281,14 +281,17 @@ def compose(question: str, model: str, output_format: str, compute_env: str,
 
     # Generate plan
     click.echo("Generating workflow plan...", err=True)
-    plan = plan_workflow(
-        intent=intent,
-        output_format=OutputFormat(output_format),
-        compute_environment=compute_env,
-        parallelism=parallelism,
-        ind_jobs=ind_jobs,
-        vcpus=vcpus,
-    )
+    try:
+        plan = plan_workflow(
+            intent=intent,
+            output_format=OutputFormat(output_format),
+            compute_environment=compute_env,
+            parallelism=parallelism,
+            ind_jobs=ind_jobs,
+            vcpus=vcpus,
+        )
+    except UnsupportedChromosomeError as e:
+        raise click.ClickException(str(e)) from e
     click.echo(f"  {plan.execution_hints.parallelism_reason}", err=True)
     _warn_missing_chromosomes(intent)
 
@@ -354,14 +357,17 @@ def plan(intent_json: str, output_format: str, compute_env: str, parallelism: st
     """
     intent = ResearchIntent.model_validate_json(intent_json)
 
-    result = plan_workflow(
-        intent=intent,
-        output_format=OutputFormat(output_format),
-        compute_environment=compute_env,
-        parallelism=parallelism,
-        ind_jobs=ind_jobs,
-        vcpus=vcpus,
-    )
+    try:
+        result = plan_workflow(
+            intent=intent,
+            output_format=OutputFormat(output_format),
+            compute_environment=compute_env,
+            parallelism=parallelism,
+            ind_jobs=ind_jobs,
+            vcpus=vcpus,
+        )
+    except UnsupportedChromosomeError as e:
+        raise click.ClickException(str(e)) from e
 
     # Both dials and the reason, to stderr.
     click.echo(f"  {result.execution_hints.parallelism_reason}", err=True)

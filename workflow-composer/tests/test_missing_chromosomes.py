@@ -1,5 +1,6 @@
 """
-Tests for planning when ``data.csv`` lacks a requested chromosome.
+Tests for planning when ``data.csv`` lacks a requested chromosome, and when
+a request names a chromosome other than 1 to 22.
 
 ``compose`` and ``plan`` build the plan's workflow from ``data.csv``
 (``planner.DEFAULT_DATA_CSV``), a preview that reads that file's sample
@@ -24,6 +25,11 @@ are missing and chromosome order differs from string order.
    ``--env local``; for a covered request they print none.
 6. With ``--format wfcommons`` both commands write the plan for an empty and
    a partial preview, with the task and file counts of the HyperFlow preview.
+7. ``plan_workflow`` raises ``UnsupportedChromosomeError`` for a request that
+   names a chromosome other than "1" to "22" (``chr6``, ``99``, X, Y, or a
+   region on ``chr7``), naming exactly those chromosomes, also next to a
+   supported one. ``plan`` and ``compose`` then stop with one ``Error:`` line
+   on stderr, a non-zero exit and no traceback, and write no plan.
 
 No network and no LLM call: ``interpret_research_question`` is replaced by
 a stub.
@@ -43,7 +49,7 @@ from workflow_composer.core.data_resolver import (
     KNOWN_REGIONS, get_annotation_filename, get_vcf_filename,
 )
 from workflow_composer.core.generator import generate_workflow
-from workflow_composer.core.models import ResearchIntent
+from workflow_composer.core.models import GenomicRegion, ResearchIntent
 from workflow_composer.interpretation import llm_interpreter
 
 # Chromosomes in the tests' data.csv.
@@ -283,3 +289,74 @@ def test_wfcommons_plan_counts_the_hyperflow_preview(monkeypatch, data_csv, comm
     assert plan["output_format"] == "wfcommons"
     assert len(plan["workflow"]["workflow"]["tasks"]) == preview.task_count
     _assert_warning(result.stderr, ["17"], data_csv)
+
+
+# ---------------------------------------------------------------------------
+# 7. Chromosomes other than 1 to 22
+# ---------------------------------------------------------------------------
+
+def _egfr_on_chr7_intent() -> ResearchIntent:
+    """An EUR and AFR comparison over EGFR, a region the table lacks, on chromosome "chr7"."""
+    return ResearchIntent(
+        analysis_type="population_comparison",
+        populations=["EUR", "AFR"],
+        regions=[GenomicRegion(name="EGFR", chromosome="chr7", start=55086714, end=55324313)],
+    )
+
+
+def _rejected_chromosomes(message: str) -> list[str]:
+    """The chromosomes the error ``message`` names, in its order."""
+    assert "only chromosomes 1 to 22 can be planned" in message, message
+    return re.findall(r"'([^']*)'", message)
+
+
+def _assert_error(result, unsupported: list[str]) -> None:
+    """The command stopped with one ``Error:`` line naming ``unsupported``, without a traceback or a plan on stdout."""
+    assert result.exit_code != 0, result.output
+    assert isinstance(result.exception, SystemExit), result.exception  # stopped, not an uncaught exception
+    assert result.stdout == ""
+    errors = [line for line in result.stderr.splitlines() if line.startswith("Error: ")]
+    assert len(errors) == 1, result.stderr
+    assert _rejected_chromosomes(errors[0]) == unsupported
+    for text in ("Traceback", "Warning:"):
+        assert text not in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize("intent, unsupported", [
+    pytest.param(_intent(chromosomes=["chr6"]), ["chr6"], id="chr6"),
+    pytest.param(_intent(chromosomes=["99"]), ["99"], id="99"),
+    pytest.param(_intent(chromosomes=["X"]), ["X"], id="X"),
+    pytest.param(_intent(chromosomes=["Y"]), ["Y"], id="Y"),
+    pytest.param(_intent(chromosomes=["6", "X"]), ["X"], id="6-and-X"),
+    pytest.param(_egfr_on_chr7_intent(), ["chr7"], id="region-on-chr7"),
+])
+def test_plan_workflow_rejects_chromosomes_outside_1_to_22(data_csv, intent, unsupported):
+    with pytest.raises(planner.UnsupportedChromosomeError) as error:
+        planner.plan_workflow(intent, compute_environment="local")
+
+    assert _rejected_chromosomes(str(error.value)) == unsupported
+
+
+def test_plan_stops_on_chromosomes_outside_1_to_22(data_csv):
+    intent = _intent(chromosomes=["6", "X", "chr6"])
+
+    result = CliRunner().invoke(cli, ["plan", intent.model_dump_json(), "--env", "local"])
+
+    _assert_error(result, ["X", "chr6"])
+
+
+@pytest.mark.parametrize("to_file", [False, True], ids=["stdout", "output-file"])
+def test_compose_stops_on_region_on_chr7(monkeypatch, tmp_path, data_csv, to_file):
+    def interpret(question, config=None):
+        return _egfr_on_chr7_intent()
+
+    monkeypatch.setattr(llm_interpreter, "interpret_research_question", interpret)
+    plan_file = tmp_path / "plan.json"
+    args = ["compose", "Compare EUR and AFR in EGFR", "--json-only"]
+    if to_file:
+        args += ["--output", str(plan_file)]
+
+    result = CliRunner().invoke(cli, args)
+
+    _assert_error(result, ["chr7"])
+    assert not plan_file.exists()

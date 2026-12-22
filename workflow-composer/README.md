@@ -140,10 +140,13 @@ LLM unchecked.
 (`hyperflowwms/1000genome-data`). This workflow is a preview that reads those
 files, not the requested regions; a region's coordinates appear only in the
 plan's data preparation steps and parameters, and the plan's task and file
-counts and its estimated run time describe only the preview. Both commands
-always write the plan, and print a warning on stderr naming each requested
-chromosome the file lacks. `extract-data.sh` with the plan, followed by the
-`g1kwf generate` command it prints, builds the workflow that runs.
+counts and its estimated run time describe only the preview. For every
+request on chromosomes 1 to 22, both commands write the plan and print a
+warning on stderr naming each requested chromosome the file lacks. A request
+that names anything else as a chromosome, such as `chr6`, `99`, X or Y, stops
+with an error naming each of them, and no plan is written. `extract-data.sh`
+with the plan, followed by the `g1kwf generate` command it prints, builds the
+workflow that runs.
 `extract-data.sh` needs a JSON plan made with `--env local`. `plan` and
 `compose --json-only` write JSON, while `compose` without `--json-only` writes
 Markdown; plans for `--env aws` and `--env gcp` name `s3://` and `gs://`
