@@ -596,13 +596,14 @@ def plan_workflow(
     resolved = _effective_parallelism(workflow, resolved)
     logger.info(resolved.reason)
 
-    # Step 5: Convert format if needed
-    if output_format != OutputFormat.HYPERFLOW:
-        workflow = convert_workflow(workflow, output_format)
-
-    # Step 6: Extract statistics
+    # Step 5: Extract statistics from the HyperFlow workflow, before any
+    # conversion to a format without its processes and signals lists
     task_count = len(workflow["processes"])
     file_count = len(workflow["signals"])
+
+    # Step 6: Convert format if needed
+    if output_format != OutputFormat.HYPERFLOW:
+        workflow = convert_workflow(workflow, output_format)
 
     # Step 7: Generate descriptions
     description = generate_description(intent, data_plan, task_count)

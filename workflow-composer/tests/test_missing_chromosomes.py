@@ -15,11 +15,15 @@ are missing and chromosome order differs from string order.
    processes.
 3. ``plan_workflow`` for BRCA1 alone, with a ``data.csv`` that lacks 17,
    returns a plan whose workflow has no processes and whose data
-   preparation holds BRCA1's tabix step.
+   preparation holds BRCA1's tabix step, with its two tabix commands.
 4. ``compose`` and 5. ``plan`` exit 0 and write the plan. When a requested
    chromosome is missing they print a warning on stderr that names each
    missing chromosome, the ``data.csv`` path, ``extract-data.sh`` and
-   ``g1kwf generate``; for a covered request they print none.
+   ``g1kwf generate``, says that the plan's counts and run time describe
+   only the preview, and that extract-data.sh needs a JSON plan made with
+   ``--env local``; for a covered request they print none.
+6. With ``--format wfcommons`` both commands write the plan for an empty and
+   a partial preview, with the task and file counts of the HyperFlow preview.
 
 No network and no LLM call: ``interpret_research_question`` is replaced by
 a stub.
@@ -35,7 +39,9 @@ from click.testing import CliRunner
 
 from workflow_composer.cli import cli
 from workflow_composer.core import planner
-from workflow_composer.core.data_resolver import KNOWN_REGIONS
+from workflow_composer.core.data_resolver import (
+    KNOWN_REGIONS, get_annotation_filename, get_vcf_filename,
+)
 from workflow_composer.core.generator import generate_workflow
 from workflow_composer.core.models import ResearchIntent
 from workflow_composer.interpretation import llm_interpreter
@@ -96,6 +102,12 @@ def _assert_warning(stderr: str, missing: list[str], data_csv: Path) -> None:
     assert _warned_chromosomes(stderr) == missing
     for text in (str(data_csv), "preview", "extract-data.sh", "g1kwf generate"):
         assert text in stderr, stderr
+    # What the plan's counts describe, and the plan extract-data.sh needs.
+    for text in (
+        "task and file counts and its estimated run time describe only this preview",
+        "extract-data.sh needs a JSON plan made with --env local (compose --json-only, or plan)",
+    ):
+        assert text in " ".join(stderr.split()), stderr
 
 
 def _tabix_regions(plan: dict) -> list[str]:
@@ -169,6 +181,15 @@ def test_plan_workflow_for_brca1_alone(data_csv):
     assert _tabix_regions(json.loads(plan.model_dump_json())) == [BRCA1_TABIX_REGION]
     tabix_step = next(s for s in plan.data_preparation.steps if s.region == BRCA1_TABIX_REGION)
     assert all(cmd.startswith("tabix -h ") for cmd in tabix_step.commands), tabix_step.commands
+    assert tabix_step.source.endswith(get_vcf_filename("17"))
+    assert tabix_step.annotation_source.endswith(get_annotation_filename("17"))
+    assert (tabix_step.output_file, tabix_step.output_annotation) == (
+        "ALL.chr17.brca1.vcf", "ALL.chr17.brca1.annotation.vcf",
+    )
+    assert tabix_step.commands == [
+        f"tabix -h {tabix_step.source} {BRCA1_TABIX_REGION} > ALL.chr17.brca1.vcf",
+        f"tabix -h {tabix_step.annotation_source} {BRCA1_TABIX_REGION} > ALL.chr17.brca1.annotation.vcf",
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -234,3 +255,31 @@ def test_plan_warns_about_missing_chromosomes(data_csv, chromosomes, missing):
     plan = json.loads(result.stdout)  # stdout must be pure, parseable JSON
     assert plan["parameters_used"]["chromosomes"] == chromosomes
     _assert_warning(result.stderr, missing, data_csv)
+
+
+# ---------------------------------------------------------------------------
+# 6. --format wfcommons
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("command", ["plan", "compose"])
+@pytest.mark.parametrize("regions", [
+    pytest.param(["BRCA1"], id="empty-preview"),
+    pytest.param(["HLA", "BRCA1"], id="partial-preview"),
+])
+def test_wfcommons_plan_counts_the_hyperflow_preview(monkeypatch, data_csv, command, regions):
+    intent = _intent(regions=regions)
+    if command == "plan":
+        args = ["plan", intent.model_dump_json()]
+    else:
+        _stub_interpreter(monkeypatch, regions)
+        args = ["compose", f"Compare EUR and AFR in {' and '.join(regions)}", "--json-only"]
+
+    result = CliRunner().invoke(cli, args + ["--format", "wfcommons", "--env", "local"])
+
+    assert result.exit_code == 0, result.output or result.exception
+    plan = json.loads(result.stdout)  # stdout must be pure, parseable JSON
+    preview = planner.plan_workflow(intent, compute_environment="local")
+    assert (plan["task_count"], plan["file_count"]) == (preview.task_count, preview.file_count)
+    assert plan["output_format"] == "wfcommons"
+    assert len(plan["workflow"]["workflow"]["tasks"]) == preview.task_count
+    _assert_warning(result.stderr, ["17"], data_csv)

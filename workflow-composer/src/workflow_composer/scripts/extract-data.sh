@@ -151,7 +151,8 @@ log_ok "Executed $EXTRACT_COUNT extraction commands"
 # live only in the sites annotation files, keyed by position. The analysis
 # (mutation_overlap.py, frequency.py) matches variants to individuals by rs
 # number, so the genotype VCF's ID column must hold rs numbers. Transfer them
-# from the annotation file by matching CHROM+POS+REF+ALT.
+# from the VCF's own annotation file, which the plan writes beside it as
+# <name>.annotation.vcf for <name>.vcf, by matching CHROM+POS+REF+ALT.
 log_info "Annotating genotype VCFs with rs IDs..."
 
 cd "$OUTPUT_DIR"
@@ -159,9 +160,8 @@ for vcf_file in ALL.chr*.vcf; do
     [ -f "$vcf_file" ] || continue
     [[ "$vcf_file" == *annotation* ]] && continue
 
-    CHROM=$(echo "$vcf_file" | sed -n 's/.*chr\([0-9XY]*\).*/\1/p')
-    ANNOTATION_FILE=$(ls ALL.chr${CHROM}*.annotation.vcf 2>/dev/null | head -1)
-    if [ -z "$ANNOTATION_FILE" ]; then
+    ANNOTATION_FILE="${vcf_file%.vcf}.annotation.vcf"
+    if [ ! -f "$ANNOTATION_FILE" ]; then
         log_info "  $vcf_file: no annotation file found, skipping"
         continue
     fi
@@ -215,9 +215,9 @@ for vcf_file in ALL.chr*.vcf; do
 
     VARIANT_COUNT=$(grep -vc '^#' "$vcf_file" || echo "0")
     CHROM=$(echo "$vcf_file" | sed -n 's/.*chr\([0-9XY]*\).*/\1/p')
-    ANNOTATION_FILE=$(ls ALL.chr${CHROM}*.annotation.vcf 2>/dev/null | head -1)
+    ANNOTATION_FILE="${vcf_file%.vcf}.annotation.vcf"
 
-    if [ -n "$ANNOTATION_FILE" ] && [ "$VARIANT_COUNT" -gt 0 ]; then
+    if [ -f "$ANNOTATION_FILE" ] && [ "$VARIANT_COUNT" -gt 0 ]; then
         DATA_CSV="${DATA_CSV}${vcf_file},${VARIANT_COUNT},${ANNOTATION_FILE}\n"
         VCF_SIZE=$(du -h "$vcf_file" | cut -f1)
         log_info "  chr$CHROM: $VARIANT_COUNT variants ($VCF_SIZE)"

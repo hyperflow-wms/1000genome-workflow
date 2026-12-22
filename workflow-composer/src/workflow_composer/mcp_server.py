@@ -508,15 +508,18 @@ For full chromosomes, uses pre-computed 1000 Genomes Phase 3 counts.""",
             # and reason for each -- always, so the human-readable summary
             # below can report them even when ind_jobs was given explicitly.
             generator = HyperFlowGenerator()
-            workflow = generator.generate(
-                chromosomes=chromosomes,
-                populations=populations,
-                ind_jobs=ind_jobs,
-                name=workflow_name,
-                version="1.0.0",
-                individuals=total_individuals,
-                compute_environment=env,
-            )
+            try:
+                workflow = generator.generate(
+                    chromosomes=chromosomes,
+                    populations=populations,
+                    ind_jobs=ind_jobs,
+                    name=workflow_name,
+                    version="1.0.0",
+                    individuals=total_individuals,
+                    compute_environment=env,
+                )
+            except ValueError as e:
+                return [TextContent(type="text", text=f"Error: {e}")]
 
             # Format response
             task_count = len(workflow["processes"])

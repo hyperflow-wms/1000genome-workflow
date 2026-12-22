@@ -3,6 +3,8 @@ Data source resolution and preparation planning.
 """
 from __future__ import annotations
 
+import re
+
 from .models import (
     ResearchIntent,
     DataPreparationPlan,
@@ -286,7 +288,9 @@ def create_data_preparation_plan(
                     continue
 
                 region_str = f"{chrom}:{region.start}-{region.end}"
-                region_tag = region.name.lower()
+                # The tag goes unquoted into file names in shell commands:
+                # keep letters, digits, "_" and "-" only.
+                region_tag = re.sub(r"[^a-z0-9_-]+", "_", region.name.lower()).strip("_") or "region"
                 output_vcf = f"ALL.chr{chrom}.{region_tag}.vcf"
                 output_ann = f"ALL.chr{chrom}.{region_tag}.annotation.vcf"
 

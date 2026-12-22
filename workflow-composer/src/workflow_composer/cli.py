@@ -215,9 +215,11 @@ def _warn_missing_chromosomes(intent: ResearchIntent) -> None:
     click.echo(
         f"Warning: the plan's workflow leaves out requested {named} not in "
         f"{data_csv}, the data.csv it was built from.\n"
-        "  The workflow is a preview built from that file's sample files.\n"
+        "  The workflow is a preview built from that file's sample files, and the plan's "
+        "task and file counts and its estimated run time describe only this preview.\n"
         "  To build the workflow that runs, run extract-data.sh with the plan, "
-        "then the g1kwf generate command it prints.",
+        "then the g1kwf generate command it prints.\n"
+        "  extract-data.sh needs a JSON plan made with --env local (compose --json-only, or plan).",
         err=True,
     )
 
