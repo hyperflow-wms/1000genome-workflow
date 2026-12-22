@@ -66,7 +66,7 @@ For Claude Desktop integration:
 python -m workflow_composer.mcp_server
 
 # Or via Docker
-docker run -i --rm hyperflowwms/1000genome-mcp:2.0
+docker run -i --rm hyperflowwms/1000genome-mcp:2.4
 ```
 
 Add to `~/.config/Claude/claude_desktop_config.json`:
@@ -75,7 +75,7 @@ Add to `~/.config/Claude/claude_desktop_config.json`:
   "mcpServers": {
     "1000genome": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.0"]
+      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.4"]
     }
   }
 }

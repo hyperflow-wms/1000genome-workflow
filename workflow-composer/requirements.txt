@@ -4,7 +4,7 @@ pydantic-settings>=2.0
 click>=8.0
 
 # Optional: for MCP server mode
-# mcp>=0.1.0
+# mcp>=0.1.0,<2
 
 # Optional: for CLI mode with LLM interpretation
 # litellm>=1.0

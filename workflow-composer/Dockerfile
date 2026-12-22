@@ -1,10 +1,10 @@
 # MCP Server Docker image for workflow-composer
 #
 # Build from workflow-composer directory:
-#   docker build -t hyperflowwms/1000genome-mcp:2.0 .
+#   docker build -t hyperflowwms/1000genome-mcp:2.4 .
 #
 # Or from repository root:
-#   docker build -f workflow-composer/Dockerfile -t hyperflowwms/1000genome-mcp:2.0 workflow-composer/
+#   docker build -f workflow-composer/Dockerfile -t hyperflowwms/1000genome-mcp:2.4 workflow-composer/
 
 FROM python:3.11-slim
 
