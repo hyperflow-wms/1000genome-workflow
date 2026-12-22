@@ -69,7 +69,7 @@ def write_inputs(folder: Path, n_individuals: int) -> None:
         for line, rs in enumerate(rs_numbers, start=1)
     ))
     # The members sit at the archive's root, as individuals_merge.py writes
-    # them; the script extracts them into chr<c>n/.
+    # them; the script reads them from the archive.
     with tarfile.open(folder / f"chr{CHROMOSOME}n.tar.gz", "w:gz") as tar:
         for name in ids:
             data = ("\n".join(mutations[name]) + "\n").encode()

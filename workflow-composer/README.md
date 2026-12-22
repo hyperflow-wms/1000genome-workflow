@@ -66,7 +66,7 @@ For Claude Desktop integration:
 python -m workflow_composer.mcp_server
 
 # Or via Docker
-docker run -i --rm hyperflowwms/1000genome-mcp:2.5
+docker run -i --rm hyperflowwms/1000genome-mcp:2.6
 ```
 
 Add to `~/.config/Claude/claude_desktop_config.json`:
@@ -75,7 +75,7 @@ Add to `~/.config/Claude/claude_desktop_config.json`:
   "mcpServers": {
     "1000genome": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.5"]
+      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.6"]
     }
   }
 }
@@ -204,7 +204,10 @@ Task parallelism can be tuned based on cluster size (vCPUs).
 Submit `workflow.json` to HyperFlow for execution on your compute infrastructure (Kubernetes, HPC cluster, or local Docker for testing).
 
 **Workflow stages:**
-1. `individuals` — Partition VCF, extract sample columns
+1. `individuals` — Partition VCF, extract sample columns. Each task covers
+   the variants `[start, stop)`, counted from 0 over the VCF's data lines,
+   and `individuals_merge` joins the tasks' archives, in the order the
+   generator lists them, into `chr{N}n.tar.gz`
 2. `sifting` — Filter by SIFT deleteriousness scores
 3. `mutation_overlap` — Count shared mutations per population
 4. `frequency` — Calculate allele frequencies

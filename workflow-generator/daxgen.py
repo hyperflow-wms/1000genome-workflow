@@ -91,7 +91,7 @@ for row in datacsv:
   if rest != 0: 
     sys.exit("ERROR: for file {}: required individuals jobs {} does not divide the number of rows {}.".format(base_file, ind_jobs, threshold))
 
-  counter = 1
+  counter = 0
 
   individuals_jobs = []
   output_files = []

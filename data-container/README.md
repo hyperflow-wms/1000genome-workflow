@@ -9,7 +9,9 @@ The data image (`hyperflowwms/1000genome-data:1.0`) contains:
 - **VCF files** (chr1-10): `ALL.chr{1-10}.250000.vcf.gz` (~425MB)
 - **Annotation files** (chr1-10): `ALL.chr{1-10}...annotation.vcf.gz` (~1.2GB)
 - **Population files**: Sample ID lists for AFR, ALL, AMR, EAS, EUR, GBR, SAS
-- **workflow.json**: HyperFlow workflow definition (~2MB)
+- **workflow.json**: HyperFlow workflow definition (~2MB). Its individuals
+  ranges start at 1, so with worker scripts that count variants from 0 it
+  skips each chromosome's first variant.
 - **columns.txt**: Column definitions
 
 Total image size: ~1.7GB

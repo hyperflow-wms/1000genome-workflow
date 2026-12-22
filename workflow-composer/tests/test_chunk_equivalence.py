@@ -9,8 +9,8 @@ in general. Instead:
 - ``TestBoundaryMoveEquivalence`` proves the *union* invariant: for every
   ind_jobs in 1..40 against the HLA threshold (166052), the emitted
   [counter, stop) ranges -- after the clamp has had a chance to bind -- are
-  contiguous, start at 1, cover every row index in [1, 166052) exactly once
-  with no gap and no overlap, number exactly the effective (post-clamp)
+  contiguous, start at 0, cover every variant index in [0, 166052) exactly
+  once with no gap and no overlap, number exactly the effective (post-clamp)
   ind_jobs, and the individuals_merge args are exactly the individuals
   output filenames in order. A moved boundary therefore cannot orphan or
   duplicate a chunk.
@@ -89,7 +89,7 @@ def _generate_hla_only(ind_jobs_hint: int) -> dict:
 
 class TestBoundaryMoveEquivalence:
     """Section 7 item 4 acceptance criterion 3: the union of emitted chunks
-    covers [1, threshold) exactly once, however the clamp moved the
+    covers [0, threshold) exactly once, however the clamp moved the
     boundaries."""
 
     @pytest.mark.parametrize("ind_jobs_hint", list(range(1, 41)))
@@ -114,7 +114,7 @@ class TestBoundaryMoveEquivalence:
         # since the last task's raw `stop` can run past the end of the file.
         clipped = [(start, min(stop, HLA_ROW_COUNT)) for start, stop in ranges]
 
-        assert clipped[0][0] == 1, f"hint={ind_jobs_hint}: first range must start at 1"
+        assert clipped[0][0] == 0, f"hint={ind_jobs_hint}: first range must start at 0"
         for (_, prev_stop), (start, _) in zip(clipped, clipped[1:]):
             assert start == prev_stop, (
                 f"hint={ind_jobs_hint}: gap or overlap between ranges at {prev_stop} -> {start}"
@@ -126,7 +126,7 @@ class TestBoundaryMoveEquivalence:
         for start, stop in clipped:
             assert stop > start, f"hint={ind_jobs_hint}: empty range [{start}, {stop})"
 
-        # No index in [1, threshold) is covered by more than one range: the
+        # No index in [0, threshold) is covered by more than one range: the
         # contiguity check above already rules out overlap between adjacent
         # ranges, but confirm no chunk has zero rows (already checked) and
         # that consecutive starts strictly increase (rules out a
@@ -166,7 +166,7 @@ class TestBoundaryMoveEquivalence:
 def _extract(tar_path: Path, dest: Path) -> dict[str, bytes]:
     """Extract a tarball and return {filename: contents} for every regular
     file inside, keyed by basename (the archive has no meaningful directory
-    structure -- see individuals.py's compress())."""
+    structure -- see worker-base-image/scripts/archive.py)."""
     dest.mkdir(parents=True, exist_ok=True)
     with tarfile.open(tar_path, "r:gz") as tf:
         tf.extractall(dest, filter="data")
@@ -184,7 +184,7 @@ def _extract(tar_path: Path, dest: Path) -> dict[str, bytes]:
 @pytest.mark.skipif(not INDIVIDUALS_SCRIPT.exists(), reason="individuals.py not available")
 def test_individuals_output_is_a_pure_function_of_its_args(tmp_path):
     """Re-run the exact chunk recorded in the preserved baseline workflow
-    (chr6, [1, 16606) of 166052) against a fresh copy of the same input, and
+    (chr6, [0, 16605) of 166052) against a fresh copy of the same input, and
     prove the *extracted* output tree is identical to the preserved
     baseline's extracted tree. This is what makes re-chunking (a clamp
     moving where the [counter, stop) boundaries fall) safe: each chunk's
@@ -196,8 +196,8 @@ def test_individuals_output_is_a_pure_function_of_its_args(tmp_path):
     """
     baseline_vcf = BASELINE_DIR / "ALL.chr6.hla.vcf"
     baseline_columns = BASELINE_DIR / "columns.txt"
-    baseline_tarball = BASELINE_DIR / "chr6n-1-16606.tar.gz"
-    assert baseline_tarball.exists(), "preserved baseline chr6n-1-16606.tar.gz missing"
+    baseline_tarball = BASELINE_DIR / "chr6n-0-16605.tar.gz"
+    assert baseline_tarball.exists(), "preserved baseline chr6n-0-16605.tar.gz missing"
 
     work_dir = tmp_path / "work"
     work_dir.mkdir()
@@ -206,8 +206,9 @@ def test_individuals_output_is_a_pure_function_of_its_args(tmp_path):
     shutil.copy2(baseline_columns, work_dir / "columns.txt")
 
     # Exact args recorded in tests/integration/workflow-eur-afr-hla-baseline/workflow.json
-    # for the first individuals task on chr6.
-    args = ["ALL.chr6.hla.vcf", "6", "1", "16606", "166052"]
+    # for the first individuals task on chr6: the variants [0, 16605), counted
+    # from 0 over the VCF's data lines.
+    args = ["ALL.chr6.hla.vcf", "6", "0", "16605", "166052"]
     result = subprocess.run(
         [sys.executable, str(INDIVIDUALS_SCRIPT), *args],
         cwd=work_dir,
@@ -219,7 +220,7 @@ def test_individuals_output_is_a_pure_function_of_its_args(tmp_path):
         f"individuals.py failed:\nstdout={result.stdout}\nstderr={result.stderr}"
     )
 
-    fresh_tarball = work_dir / "chr6n-1-16606.tar.gz"
+    fresh_tarball = work_dir / "chr6n-0-16605.tar.gz"
     assert fresh_tarball.exists(), f"expected output not produced: {fresh_tarball}"
 
     fresh_files = _extract(fresh_tarball, tmp_path / "fresh_extract")

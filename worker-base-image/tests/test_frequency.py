@@ -74,7 +74,7 @@ def write_inputs(folder: Path, n_individuals: int) -> None:
     ))
     # Each row is one mutation, with its variant id in the second column, as
     # individuals.py writes it. The members sit at the archive's root, as
-    # individuals_merge.py writes them; the script extracts them into chr<c>n/.
+    # individuals_merge.py writes them; the script reads them from the archive.
     with tarfile.open(folder / f"chr{CHROMOSOME}n.tar.gz", "w:gz") as tar:
         for name in ids:
             data = "".join(
