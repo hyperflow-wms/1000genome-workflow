@@ -41,7 +41,6 @@ def processing(inputfile, columfile, c, counter, stop, total):
     ### step 2
     ## Giving a different directory name (chromosome no-counter) for each individuals job
     ndir = 'chr{}n-{}/'.format(c, counter)
-    os.makedirs(ndir, exist_ok=True)
 
     print("== Processing {} from line {} to {}".format(unzipped, counter, stop), flush=True)
 
@@ -52,6 +51,35 @@ def processing(inputfile, columfile, c, counter, stop, total):
     #end_data = 2504
     end_data = len(columndata) - start_data
     print("== Number of columns {}".format(end_data), flush=True)
+
+    # columns.txt may name only some of the VCF's samples, in any order, so
+    # each name's genotype column is looked up in the VCF's #CHROM line, the
+    # header line that starts with '#CHROM' and a tab. That line is read from
+    # the start of the file, since this job's line range may begin after the
+    # header. A name that appears twice takes its first column.
+    header = None
+    with open(inputfile) as f:
+        for line in f:
+            if not line.startswith('#'):
+                break
+            if line.startswith('#CHROM\t'):
+                header = line.rstrip('\n').split('\t')
+                break
+    if header is None:
+        sys.exit("Error: {} has no #CHROM line before its first data line".format(inputfile))
+    sample_columns = {}
+    for j in range(start_data, len(header)):
+        sample_columns.setdefault(header[j], j)
+    names = columndata[start_data:]
+    missing = [name for name in names if name not in sample_columns]
+    if missing:
+        listed = ', '.join(missing[:10])
+        if len(missing) > 10:
+            listed += ' and {} more'.format(len(missing) - 10)
+        sys.exit("Error: the #CHROM line of {} lacks {} of the names in {}: {}".format(
+            inputfile, len(missing), columfile, listed))
+    columns = [sample_columns[name] for name in names]
+    os.makedirs(ndir, exist_ok=True)
 
     # Stream the input VCF over this job's line range [counter, ending), filling
     # per-individual output buffers in a single pass. Each line is read, split
@@ -81,7 +109,7 @@ def processing(inputfile, columfile, c, counter, stop, total):
             want = '0' if af_f >= 0.5 else '1'
             for i in range(end_data):
                 # We keep the mutation for an individual depending on the allele and AF
-                if fields[start_data + i].split('|')[0] == want:
+                if fields[columns[i]].split('|')[0] == want:
                     buffers[i].append(row)
             n_lines += 1
 

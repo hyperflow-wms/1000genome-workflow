@@ -1,5 +1,6 @@
 """
-Tests for the allele frequency that ``scripts/individuals.py`` reads.
+Tests for ``scripts/individuals.py``: the allele frequency it reads, and
+the genotype column it reads for each individual.
 
 The script runs as the image runs it: as a subprocess, with its arguments,
 in a folder that holds the VCF and ``columns.txt``. For each data line it
@@ -9,6 +10,17 @@ that frequency is at least 0.5 and ``'1'`` otherwise. When ``AF`` holds
 several values, the first one decides. The output archive holds one file
 per individual, ``chr<c>.<id>``, with one row per line it received; the
 row's last column is the ``AF`` value.
+
+``columns.txt`` names the individuals after the VCF's nine fixed columns.
+The script finds each name's genotype column by name in the VCF's
+``#CHROM`` line, the header line that starts with ``#CHROM`` and a tab,
+which it reads from the start of the input file whatever line range the
+job covers. A ``columns.txt`` that names some of the VCF's
+samples, in any order, gives each named individual the rows that its own
+column selects, and the archive holds no file for the other samples. The
+script exits with status 1, before it writes any output, when the input
+has no ``#CHROM`` line before its first data line or when ``columns.txt``
+names a sample that the ``#CHROM`` line lacks.
 
 The INFO fields are copied from the first data lines of the 1000 Genomes
 release 20130502 chr22 VCF, in their real key order; the genotypes of the
@@ -27,6 +39,7 @@ four individuals are synthetic. The lines are:
 """
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 import tarfile
@@ -186,3 +199,125 @@ def test_line_without_af_is_skipped(run):
 def test_skipped_line_is_counted(run):
     _, result = run
     assert "skipped 1 without a readable AF" in result.stdout
+
+
+# The tests below run the script on a VCF whose header holds meta-information
+# lines before its #CHROM line, as the 1000 Genomes files do, and on a
+# columns.txt that names only the fourth and the second of its samples, in
+# that order.
+DATA_LINES = sorted(
+    [line for line, _, _ in KEPT_LINES.values()] + [NO_AF_LINE],
+    key=lambda line: int(line.pos),
+)
+HEADER_LINES = [
+    "##fileformat=VCFv4.1\n",
+    '##INFO=<ID=AF,Number=A,Type=Float,Description="Estimated allele frequency">\n',
+    "\t".join(VCF_HEADER + INDIVIDUALS) + "\n",
+]
+VCF_TEXT = "".join(HEADER_LINES) + "".join(vcf_line(line) for line in DATA_LINES)
+N_LINES = len(HEADER_LINES) + len(DATA_LINES)
+SELECTED = ["HG00003", "HG00001"]
+UNKNOWN = ["NA%05d" % (90000 + i) for i in range(12)]
+
+
+def run_script(
+    folder: Path, columns: list[str], vcf: str, counter: int, stop: int,
+) -> subprocess.CompletedProcess[str]:
+    """Write columns.txt, naming ``columns`` after the fixed columns, and
+    the VCF, then run the script over the file's lines [counter, stop)."""
+    (folder / "columns.txt").write_text("\t".join(VCF_HEADER + columns) + "\n")
+    (folder / VCF_FILE).write_text(vcf)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), VCF_FILE, CHROMOSOME, str(counter), str(stop), str(stop)],
+        cwd=folder,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def archive_files(archive: Path) -> dict[str, str]:
+    """Return the content of each file in the archive, by file name."""
+    with tarfile.open(archive, "r:gz") as tar:
+        return {
+            Path(member.name).name: tar.extractfile(member).read().decode()
+            for member in tar.getmembers()
+            if member.isfile()
+        }
+
+
+def selected_rows(name: str, counter: int, stop: int) -> str:
+    """Return the rows that the individual's own VCF column selects among
+    the lines [counter, stop) of VCF_TEXT, in file order."""
+    receivers = {line.pos: (af, names) for line, af, names in KEPT_LINES.values()}
+    rows = []
+    for index, line in enumerate(DATA_LINES, start=len(HEADER_LINES)):
+        if counter <= index < stop and line.pos in receivers:
+            af, names = receivers[line.pos]
+            if name in names:
+                rows.append(f"{line.pos}        .    {line.ref}    {line.alt}    {af}\n")
+    return "".join(rows)
+
+
+@pytest.mark.parametrize(
+    "counter, stop",
+    [
+        pytest.param(0, N_LINES, id="whole-file"),
+        # Starts past the header and past the first two data lines, the second
+        # of which gives rows to the named individuals.
+        pytest.param(len(HEADER_LINES) + 2, N_LINES, id="range-after-header"),
+        # Ends before the last line, which gives a row to a named individual.
+        pytest.param(0, N_LINES - 1, id="range-before-last-line"),
+    ],
+)
+def test_named_individuals_get_the_rows_of_their_own_vcf_columns(tmp_path, counter, stop):
+    result = run_script(tmp_path, SELECTED, VCF_TEXT, counter, stop)
+    assert result.returncode == 0, result.stderr
+    archive = tmp_path / f"chr{CHROMOSOME}n-{counter}-{stop}.tar.gz"
+    assert archive_files(archive) == {
+        f"chr{CHROMOSOME}.{name}": selected_rows(name, counter, stop) for name in SELECTED
+    }
+
+
+@pytest.mark.parametrize("n_unknown", [1, 12])
+def test_name_missing_from_the_chrom_line_stops_the_script_before_any_output(
+    tmp_path, n_unknown,
+):
+    unknown = UNKNOWN[:n_unknown]
+    result = run_script(tmp_path, [SELECTED[0]] + unknown + [SELECTED[1]], VCF_TEXT, 0, N_LINES)
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    # The message names every missing name, or the first ten and their count.
+    assert [name for name in unknown if name in result.stderr] == unknown[:10]
+    if n_unknown > 10:
+        assert re.search(rf"\b{n_unknown}\b", result.stderr), result.stderr
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(["columns.txt", VCF_FILE])
+
+
+@pytest.mark.parametrize(
+    "vcf",
+    [
+        pytest.param(
+            "".join(HEADER_LINES[:-1]) + "".join(vcf_line(line) for line in DATA_LINES),
+            id="no-chrom-line",
+        ),
+        pytest.param(
+            "".join(HEADER_LINES[:-1]) + vcf_line(DATA_LINES[0]) + HEADER_LINES[-1]
+            + "".join(vcf_line(line) for line in DATA_LINES[1:]),
+            id="chrom-line-after-a-data-line",
+        ),
+        # A line whose first field only begins with #CHROM is not the header.
+        pytest.param(
+            "".join(HEADER_LINES[:-1])
+            + "\t".join(["#CHROMOSOME"] + VCF_HEADER[1:] + INDIVIDUALS) + "\n"
+            + "".join(vcf_line(line) for line in DATA_LINES),
+            id="first-field-longer-than-chrom",
+        ),
+    ],
+)
+def test_input_without_a_chrom_line_stops_the_script_before_any_output(tmp_path, vcf):
+    result = run_script(tmp_path, SELECTED, vcf, 0, vcf.count("\n"))
+    assert result.returncode == 1
+    assert "Traceback" not in result.stderr
+    assert VCF_FILE in result.stderr
+    assert sorted(path.name for path in tmp_path.iterdir()) == sorted(["columns.txt", VCF_FILE])
