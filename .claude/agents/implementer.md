@@ -100,8 +100,12 @@ default in `tests/integration/docker-compose.yml`. Build locally with
 Run the gate and iterate until green:
 
 1. `python3 -m pytest workflow-composer/tests/ -q`
-2. `python3 -m py_compile` on any worker script you changed (they are not
-   covered by the pytest suite).
+2. The worker script tests, which run the scripts in
+   `worker-base-image/scripts/` as subprocesses with the image's two Python
+   packages:
+   `(cd worker-base-image && uv run --no-project --with pytest --with numpy --with matplotlib python -m pytest tests)`.
+   Run `python3 -m py_compile` on any worker script you changed that these
+   tests do not run.
 3. The task's own test command, if it names one.
 
 If you changed generator chunking, also confirm the invariants directly: exactly
