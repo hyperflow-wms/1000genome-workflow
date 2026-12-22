@@ -53,15 +53,16 @@ def processing(inputfile, columfile, c, counter, stop, total):
     print("== Number of columns {}".format(end_data), flush=True)
 
     # columns.txt may name only some of the VCF's samples, in any order, so
-    # each name's genotype column is looked up in the VCF's #CHROM line. That
-    # line is read from the start of the file, since this job's line range may
-    # begin after the header. A name that appears twice takes its first column.
+    # each name's genotype column is looked up in the VCF's #CHROM line, the
+    # header line that starts with '#CHROM' and a tab. That line is read from
+    # the start of the file, since this job's line range may begin after the
+    # header. A name that appears twice takes its first column.
     header = None
     with open(inputfile) as f:
         for line in f:
             if not line.startswith('#'):
                 break
-            if line.startswith('#CHROM'):
+            if line.startswith('#CHROM\t'):
                 header = line.rstrip('\n').split('\t')
                 break
     if header is None:
@@ -78,6 +79,7 @@ def processing(inputfile, columfile, c, counter, stop, total):
         sys.exit("Error: the #CHROM line of {} lacks {} of the names in {}: {}".format(
             inputfile, len(missing), columfile, listed))
     columns = [sample_columns[name] for name in names]
+    os.makedirs(ndir, exist_ok=True)
 
     # Stream the input VCF over this job's line range [counter, ending), filling
     # per-individual output buffers in a single pass. Each line is read, split
@@ -114,7 +116,6 @@ def processing(inputfile, columfile, c, counter, stop, total):
     print("== Kept {} lines, skipped {} without a readable AF, filled {} individuals in {:0.2f} sec".format(
         n_lines, n_skipped, end_data, time.perf_counter() - tic_fill), flush=True)
 
-    os.makedirs(ndir, exist_ok=True)
     for i in range(0, end_data):
         name = columndata[i + start_data]
         filename = "{}/chr{}.{}".format(ndir, c, name)

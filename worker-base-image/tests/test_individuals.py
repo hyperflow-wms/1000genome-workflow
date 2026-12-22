@@ -13,8 +13,9 @@ row's last column is the ``AF`` value.
 
 ``columns.txt`` names the individuals after the VCF's nine fixed columns.
 The script finds each name's genotype column by name in the VCF's
-``#CHROM`` line, which it reads from the start of the input file whatever
-line range the job covers. A ``columns.txt`` that names some of the VCF's
+``#CHROM`` line, the header line that starts with ``#CHROM`` and a tab,
+which it reads from the start of the input file whatever line range the
+job covers. A ``columns.txt`` that names some of the VCF's
 samples, in any order, gives each named individual the rows that its own
 column selects, and the archive holds no file for the other samples. The
 script exits with status 1, before it writes any output, when the input
@@ -262,8 +263,11 @@ def selected_rows(name: str, counter: int, stop: int) -> str:
     "counter, stop",
     [
         pytest.param(0, N_LINES, id="whole-file"),
-        # Starts past the header and past the first data line.
-        pytest.param(len(HEADER_LINES) + 1, N_LINES, id="range-after-header"),
+        # Starts past the header and past the first two data lines, the second
+        # of which gives rows to the named individuals.
+        pytest.param(len(HEADER_LINES) + 2, N_LINES, id="range-after-header"),
+        # Ends before the last line, which gives a row to a named individual.
+        pytest.param(0, N_LINES - 1, id="range-before-last-line"),
     ],
 )
 def test_named_individuals_get_the_rows_of_their_own_vcf_columns(tmp_path, counter, stop):
@@ -301,6 +305,13 @@ def test_name_missing_from_the_chrom_line_stops_the_script_before_any_output(
             "".join(HEADER_LINES[:-1]) + vcf_line(DATA_LINES[0]) + HEADER_LINES[-1]
             + "".join(vcf_line(line) for line in DATA_LINES[1:]),
             id="chrom-line-after-a-data-line",
+        ),
+        # A line whose first field only begins with #CHROM is not the header.
+        pytest.param(
+            "".join(HEADER_LINES[:-1])
+            + "\t".join(["#CHROMOSOME"] + VCF_HEADER[1:] + INDIVIDUALS) + "\n"
+            + "".join(vcf_line(line) for line in DATA_LINES),
+            id="first-field-longer-than-chrom",
         ),
     ],
 )
