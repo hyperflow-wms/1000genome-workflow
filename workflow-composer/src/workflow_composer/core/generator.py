@@ -589,7 +589,10 @@ def generate_workflow(
         name: Workflow name
         version: Workflow version
         chromosome_filter: If provided, only process these chromosomes (e.g., ["6"] for HLA).
-            Raises ``ValueError`` naming each of them that ``data_csv`` lacks.
+            Those that ``data_csv`` lacks are left out without an error; when
+            none of them is in ``data_csv``, the workflow has no processes.
+            A caller that reports the left-out chromosomes compares its
+            request with ``data_csv`` itself (``planner.missing_chromosomes``).
         population_filter: If provided, only use these populations (e.g., ["EUR", "AFR"])
         individuals: I, the individual count after population filtering
             (e.g. the real ``columns.txt`` sample count). When given,
@@ -618,15 +621,12 @@ def generate_workflow(
     chromosomes = load_data_csv(data_csv)
     populations = load_populations(populations_dir)
 
-    # Apply chromosome filter if specified; every chromosome in it must be in data.csv
+    # Apply chromosome filter if specified: keep the filter's chromosomes that
+    # data.csv has and leave out the others without an error. When none is in
+    # data.csv, no chromosome is left and the workflow has no processes.
+    # Callers that report the left-out chromosomes compare their request with
+    # data.csv themselves.
     if chromosome_filter:
-        available = [c.chromosome for c in chromosomes]
-        missing = sorted(set(chromosome_filter) - set(available))
-        if missing:
-            raise ValueError(
-                f"Chromosomes not in {data_csv}: {missing}. "
-                f"Available: {available}"
-            )
         chromosomes = [c for c in chromosomes if c.chromosome in chromosome_filter]
 
     # Apply population filter if specified

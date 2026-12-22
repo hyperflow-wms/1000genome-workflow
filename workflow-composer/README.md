@@ -66,7 +66,7 @@ For Claude Desktop integration:
 python -m workflow_composer.mcp_server
 
 # Or via Docker
-docker run -i --rm hyperflowwms/1000genome-mcp:2.4
+docker run -i --rm hyperflowwms/1000genome-mcp:2.5
 ```
 
 Add to `~/.config/Claude/claude_desktop_config.json`:
@@ -75,7 +75,7 @@ Add to `~/.config/Claude/claude_desktop_config.json`:
   "mcpServers": {
     "1000genome": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.4"]
+      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.5"]
     }
   }
 }
@@ -134,12 +134,15 @@ before it plans. It reports on stderr each region whose coordinates it
 changed, and each region not in the table, whose coordinates come from the
 LLM unchecked.
 
-`compose` and `plan` build the workflow from `workflow-generator/data.csv`,
-which lists the sample files `ALL.chr<N>.250000.vcf` for chromosomes 1 to 10
-from the data image (`hyperflowwms/1000genome-data`). The workflow reads those
+`compose` and `plan` build the plan's workflow from
+`workflow-generator/data.csv`, which lists the sample files
+`ALL.chr<N>.250000.vcf` for chromosomes 1 to 10 from the data image
+(`hyperflowwms/1000genome-data`). This workflow is a preview that reads those
 files, not the requested regions; a region's coordinates appear only in the
-plan's data preparation steps and parameters. Both commands stop with an
-error that names each requested chromosome the file lacks.
+plan's data preparation steps and parameters. Both commands always write the
+plan, and print a warning on stderr naming each requested chromosome the file
+lacks. `extract-data.sh` with the plan, followed by the `g1kwf generate`
+command it prints, builds the workflow that runs.
 
 ### PLAN — Estimate costs and generate preliminary workflow
 

@@ -18,10 +18,11 @@ from .models import (
     ExecutionHints,
     DataPreparationPlan,
 )
-from .generator import generate_workflow, BUNDLED_POPULATIONS_DIR, load_populations
+from .generator import generate_workflow, BUNDLED_POPULATIONS_DIR, load_data_csv, load_populations
 from .data_resolver import (
     create_data_preparation_plan,
     estimate_variant_count,
+    requested_chromosomes,
     CHROMOSOME_VARIANT_COUNT,
 )
 from .environment import ComputeEnvironment, MEMORY_BUDGET_PRESETS, recommend_for_environment
@@ -497,6 +498,25 @@ def _effective_parallelism(workflow: dict, resolved: Parallelism) -> Parallelism
         binding=entry["binding"],
         reason=entry["reason"],
     )
+
+
+def _chromosome_order(chromosome: str) -> tuple[int, int, str]:
+    """Sort key: chromosomes named by a number in numeric order, then any others as text."""
+    if chromosome.isdecimal():
+        return (0, int(chromosome), chromosome)
+    return (1, 0, chromosome)
+
+
+def missing_chromosomes(intent: ResearchIntent, data_csv: Path | None = None) -> list[str]:
+    """The requested chromosomes that ``data_csv`` lacks, each once, in chromosome order.
+
+    ``plan_workflow`` builds the plan's workflow from ``data_csv``, which
+    leaves these chromosomes out, while the plan's data preparation covers
+    them. ``data_csv`` defaults to ``DEFAULT_DATA_CSV``, read at call time
+    as ``plan_workflow`` does.
+    """
+    available = {c.chromosome for c in load_data_csv(data_csv or DEFAULT_DATA_CSV)}
+    return sorted(set(requested_chromosomes(intent)) - available, key=_chromosome_order)
 
 
 def plan_workflow(

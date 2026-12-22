@@ -1,25 +1,34 @@
 """
 Tests for planning when ``data.csv`` lacks a requested chromosome.
 
-``generate_workflow`` builds the workflow from the chromosomes in
-``data.csv``. ``plan_workflow``, and through it ``compose`` and ``plan``,
-asks for the chromosomes of the intent's regions or its ``chromosomes``.
-The default ``data.csv`` (``workflow-generator/data.csv``) lists chromosomes
-1 to 10.
+``compose`` and ``plan`` build the plan's workflow from ``data.csv``
+(``planner.DEFAULT_DATA_CSV``), a preview that reads that file's sample
+files, while the plan's data preparation covers every requested chromosome.
+The tests write a ``data.csv`` with chromosomes 1 to 8, so that 9 and 10
+are missing and chromosome order differs from string order.
 
-1. ``generate_workflow`` raises ``ValueError`` when the chromosome filter
-   names a chromosome that ``data.csv`` lacks. The message names each
-   missing chromosome once, in the same order for any filter order, names
-   the ``data.csv`` path and lists the chromosomes the file has. A filter
-   that ``data.csv`` covers gives a workflow for those chromosomes.
-2. ``plan_workflow`` with the HLA (6) and BRCA1 (17) regions raises it.
-3. ``compose`` and ``plan`` print ``Error: <message>`` to stderr, exit 1
-   and write no plan.
+1. ``planner.missing_chromosomes`` returns the requested chromosomes that
+   ``data.csv`` lacks, each once, in chromosome order: 1 to 22 by number,
+   then any others as text.
+2. ``generate_workflow`` keeps the filter's chromosomes that ``data.csv``
+   has and leaves out the others; with none present the workflow has no
+   processes.
+3. ``plan_workflow`` for BRCA1 alone, with a ``data.csv`` that lacks 17,
+   returns a plan whose workflow has no processes and whose data
+   preparation holds BRCA1's tabix step.
+4. ``compose`` and 5. ``plan`` exit 0 and write the plan. When a requested
+   chromosome is missing they print a warning on stderr that names each
+   missing chromosome, the ``data.csv`` path, ``extract-data.sh`` and
+   ``g1kwf generate``; for a covered request they print none.
 
 No network and no LLM call: ``interpret_research_question`` is replaced by
 a stub.
 """
 from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
@@ -31,57 +40,108 @@ from workflow_composer.core.generator import generate_workflow
 from workflow_composer.core.models import ResearchIntent
 from workflow_composer.interpretation import llm_interpreter
 
-DATA_CSV = planner.DEFAULT_DATA_CSV
-AVAILABLE = [str(c) for c in range(1, 11)]
+# Chromosomes in the tests' data.csv.
+DATA_CHROMOSOMES = [str(c) for c in range(1, 9)]
+HLA_TABIX_REGION = "6:28477797-33448354"
+BRCA1_TABIX_REGION = "17:41196312-41277500"
 
 
-def _missing_message(missing: list[str]) -> str:
-    """The error for the default ``data.csv`` lacking ``missing``."""
-    return f"Chromosomes not in {DATA_CSV}: {missing}. Available: {AVAILABLE}"
+def _write_data_csv(path: Path, chromosomes: list[str]) -> Path:
+    """Write a ``data.csv`` that lists a sample file for each of ``chromosomes``."""
+    path.write_text("".join(
+        f"ALL.chr{c}.250000.vcf,250000,"
+        f"ALL.chr{c}.phase3_shapeit2_mvncall_integrated_v5.20130502.sites.annotation.vcf\n"
+        for c in chromosomes
+    ))
+    return path
+
+
+@pytest.fixture
+def data_csv(monkeypatch, tmp_path) -> Path:
+    """A ``data.csv`` with chromosomes 1 to 8, set as the planner's default."""
+    path = _write_data_csv(tmp_path / "data.csv", DATA_CHROMOSOMES)
+    monkeypatch.setattr(planner, "DEFAULT_DATA_CSV", path)
+    return path
+
+
+def _intent(regions: list[str] | None = None, chromosomes: list[str] | None = None) -> ResearchIntent:
+    """An EUR and AFR comparison over the table's ``regions`` or over ``chromosomes``."""
+    return ResearchIntent(
+        analysis_type="population_comparison",
+        populations=["EUR", "AFR"],
+        regions=[KNOWN_REGIONS[name].model_copy() for name in regions] if regions else None,
+        chromosomes=chromosomes,
+    )
 
 
 def _stub_interpreter(monkeypatch, regions: list[str]) -> None:
     """Make ``interpret_research_question`` return an intent with the table's ``regions``."""
     def interpret(question, config=None):
-        return ResearchIntent(
-            analysis_type="population_comparison",
-            populations=["EUR", "AFR"],
-            regions=[KNOWN_REGIONS[name].model_copy() for name in regions],
-        )
+        return _intent(regions=regions)
 
     monkeypatch.setattr(llm_interpreter, "interpret_research_question", interpret)
 
 
-# ---------------------------------------------------------------------------
-# 1. generate_workflow
-# ---------------------------------------------------------------------------
-
-@pytest.mark.parametrize("chromosome_filter, missing", [
-    pytest.param(["6", "17"], ["17"], id="one-of-two"),
-    pytest.param(["17", "22"], ["17", "22"], id="both"),
-    pytest.param(["22", "17"], ["17", "22"], id="both-reversed"),
-    pytest.param(["17", "6", "17"], ["17"], id="repeated"),
-])
-def test_generate_names_missing_chromosomes(chromosome_filter, missing):
-    with pytest.raises(ValueError) as error:
-        generate_workflow(
-            data_csv=DATA_CSV,
-            populations_dir=planner.DEFAULT_POPULATIONS_DIR,
-            ind_jobs=2,
-            chromosome_filter=chromosome_filter,
-        )
-
-    assert str(error.value) == _missing_message(missing)
+def _warned_chromosomes(stderr: str) -> list[str]:
+    """The chromosomes the one warning in ``stderr`` names, in its order."""
+    warnings = [line for line in stderr.splitlines() if line.startswith("Warning:")]
+    assert len(warnings) == 1, stderr
+    named = re.search(r"chromosomes? (.+?), which ", warnings[0])
+    assert named, warnings[0]
+    return named.group(1).split(", ")
 
 
-def test_generate_covered_filter_gives_its_chromosomes():
-    workflow = generate_workflow(
-        data_csv=DATA_CSV,
-        populations_dir=planner.DEFAULT_POPULATIONS_DIR,
-        ind_jobs=2,
-        chromosome_filter=["6"],
+def _assert_warning(stderr: str, missing: list[str], data_csv: Path) -> None:
+    """``stderr`` holds the warning for ``missing``, naming the preview and how to build the run."""
+    assert _warned_chromosomes(stderr) == missing
+    for text in (str(data_csv), "preview", "extract-data.sh", "g1kwf generate"):
+        assert text in stderr, stderr
+
+
+def _tabix_regions(plan: dict) -> list[str]:
+    """The regions of the plan's tabix steps, sorted."""
+    return sorted(
+        step["region"] for step in plan["data_preparation"]["steps"]
+        if step["action"] == "extract_region"
     )
 
+
+# ---------------------------------------------------------------------------
+# 1. missing_chromosomes
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("request_, missing", [
+    pytest.param({"regions": ["HLA", "BRCA1"]}, ["17"], id="hla-brca1"),
+    pytest.param({"regions": ["BRCA1", "TP53"]}, ["17"], id="two-regions-on-17"),
+    pytest.param({"chromosomes": ["6", "22"]}, ["22"], id="chromosomes-6-22"),
+    pytest.param({"chromosomes": ["Y", "X", "22", "9"]}, ["9", "22", "X", "Y"], id="others-after-numbers"),
+    pytest.param({}, [str(c) for c in range(9, 23)], id="whole-genome"),
+    pytest.param({"regions": ["HLA"]}, [], id="covered-region"),
+    pytest.param({"chromosomes": ["8", "1"]}, [], id="covered-chromosomes"),
+])
+def test_missing_chromosomes(data_csv, request_, missing):
+    assert planner.missing_chromosomes(_intent(**request_)) == missing
+
+
+# ---------------------------------------------------------------------------
+# 2. generate_workflow
+# ---------------------------------------------------------------------------
+
+def _generate(data_csv: Path, chromosome_filter: list[str]) -> dict:
+    return generate_workflow(
+        data_csv=data_csv,
+        populations_dir=planner.DEFAULT_POPULATIONS_DIR,
+        ind_jobs=2,
+        chromosome_filter=chromosome_filter,
+    )
+
+
+def test_generate_leaves_out_missing_chromosome(tmp_path):
+    data_csv = _write_data_csv(tmp_path / "data.csv", DATA_CHROMOSOMES)
+
+    workflow = _generate(data_csv, ["6", "17"])
+
+    assert workflow == _generate(data_csv, ["6"])
     chromosomes = {
         p["config"]["executor"]["args"][1]
         for p in workflow["processes"] if p["name"] == "individuals"
@@ -89,29 +149,34 @@ def test_generate_covered_filter_gives_its_chromosomes():
     assert chromosomes == {"6"}
 
 
-# ---------------------------------------------------------------------------
-# 2. plan_workflow
-# ---------------------------------------------------------------------------
+def test_generate_without_present_chromosome_has_no_processes(tmp_path):
+    data_csv = _write_data_csv(tmp_path / "data.csv", DATA_CHROMOSOMES)
 
-def test_plan_workflow_stops_on_brca1():
-    intent = ResearchIntent(
-        analysis_type="population_comparison",
-        populations=["EUR", "AFR"],
-        regions=[KNOWN_REGIONS["HLA"], KNOWN_REGIONS["BRCA1"]],
-    )
+    workflow = _generate(data_csv, ["17", "22"])
 
-    with pytest.raises(ValueError) as error:
-        planner.plan_workflow(intent, compute_environment="local")
-
-    assert str(error.value) == _missing_message(["17"])
+    assert workflow["processes"] == []
 
 
 # ---------------------------------------------------------------------------
-# 3. compose and plan
+# 3. plan_workflow
+# ---------------------------------------------------------------------------
+
+def test_plan_workflow_for_brca1_alone(data_csv):
+    plan = planner.plan_workflow(_intent(regions=["BRCA1"]), compute_environment="local")
+
+    assert plan.workflow["processes"] == []
+    assert plan.task_count == 0
+    assert _tabix_regions(json.loads(plan.model_dump_json())) == [BRCA1_TABIX_REGION]
+    tabix_step = next(s for s in plan.data_preparation.steps if s.region == BRCA1_TABIX_REGION)
+    assert all(cmd.startswith("tabix -h ") for cmd in tabix_step.commands), tabix_step.commands
+
+
+# ---------------------------------------------------------------------------
+# 4. compose
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("to_file", [False, True], ids=["stdout", "output-file"])
-def test_compose_stops_on_brca1(monkeypatch, tmp_path, to_file):
+def test_compose_warns_about_brca1(monkeypatch, tmp_path, data_csv, to_file):
     _stub_interpreter(monkeypatch, ["HLA", "BRCA1"])
     plan_file = tmp_path / "plan.json"
     args = ["compose", "Compare EUR and AFR in HLA and BRCA1", "--json-only"]
@@ -120,21 +185,52 @@ def test_compose_stops_on_brca1(monkeypatch, tmp_path, to_file):
 
     result = CliRunner().invoke(cli, args)
 
-    assert result.exit_code == 1, result.output or result.exception
-    assert result.stderr.splitlines()[-1] == f"Error: {_missing_message(['17'])}"
-    assert result.stdout == ""
-    assert not plan_file.exists()
+    assert result.exit_code == 0, result.output or result.exception
+    if to_file:
+        assert result.stdout == ""
+        plan = json.loads(plan_file.read_text())
+    else:
+        plan = json.loads(result.stdout)  # stdout must be pure, parseable JSON
+    assert _tabix_regions(plan) == sorted([HLA_TABIX_REGION, BRCA1_TABIX_REGION])
+    _assert_warning(result.stderr, ["17"], data_csv)
 
 
-def test_plan_stops_on_chromosome_22():
-    intent = ResearchIntent(
-        analysis_type="population_comparison",
-        populations=["EUR", "AFR"],
-        chromosomes=["6", "22"],
-    )
+def test_compose_writes_plan_for_brca1_alone(monkeypatch, data_csv):
+    _stub_interpreter(monkeypatch, ["BRCA1"])
+
+    result = CliRunner().invoke(cli, ["compose", "Compare EUR and AFR in BRCA1", "--json-only"])
+
+    assert result.exit_code == 0, result.output or result.exception
+    plan = json.loads(result.stdout)
+    assert plan["workflow"]["processes"] == []
+    assert _tabix_regions(plan) == [BRCA1_TABIX_REGION]
+    _assert_warning(result.stderr, ["17"], data_csv)
+
+
+def test_compose_covered_request_has_no_warning(monkeypatch, data_csv):
+    _stub_interpreter(monkeypatch, ["HLA"])
+
+    result = CliRunner().invoke(cli, ["compose", "Compare EUR and AFR in HLA", "--json-only"])
+
+    assert result.exit_code == 0, result.output or result.exception
+    assert _tabix_regions(json.loads(result.stdout)) == [HLA_TABIX_REGION]
+    assert "Warning" not in result.stderr, result.stderr
+
+
+# ---------------------------------------------------------------------------
+# 5. plan
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("chromosomes, missing", [
+    pytest.param(["6", "22"], ["22"], id="chromosomes-6-22"),
+    pytest.param(None, [str(c) for c in range(9, 23)], id="whole-genome"),
+])
+def test_plan_warns_about_missing_chromosomes(data_csv, chromosomes, missing):
+    intent = _intent(chromosomes=chromosomes)
 
     result = CliRunner().invoke(cli, ["plan", intent.model_dump_json(), "--env", "local"])
 
-    assert result.exit_code == 1, result.output or result.exception
-    assert result.stderr.splitlines()[-1] == f"Error: {_missing_message(['22'])}"
-    assert result.stdout == ""
+    assert result.exit_code == 0, result.output or result.exception
+    plan = json.loads(result.stdout)  # stdout must be pure, parseable JSON
+    assert plan["parameters_used"]["chromosomes"] == chromosomes
+    _assert_warning(result.stderr, missing, data_csv)

@@ -22,6 +22,7 @@ from .core.generator import (
 )
 from .core.environment import ComputeEnvironment, MEMORY_BUDGET_PRESETS
 from .core.parallelism import recommend_parallelism
+from .core import planner
 from .core.planner import plan_workflow
 
 
@@ -196,6 +197,31 @@ def generate(data_csv: str, populations_dir: str, compute_env: str, parallelism:
 # Natural language interface
 # =============================================================================
 
+def _warn_missing_chromosomes(intent: ResearchIntent) -> None:
+    """Warn on stderr about each requested chromosome the plan's workflow leaves out.
+
+    ``compose`` and ``plan`` build the plan's workflow from
+    ``planner.DEFAULT_DATA_CSV``. Prints nothing when that file has every
+    requested chromosome.
+    """
+    data_csv = planner.DEFAULT_DATA_CSV
+    missing = planner.missing_chromosomes(intent, data_csv)
+    if not missing:
+        return
+    if len(missing) == 1:
+        named = f"chromosome {missing[0]}, which is"
+    else:
+        named = f"chromosomes {', '.join(missing)}, which are"
+    click.echo(
+        f"Warning: the plan's workflow leaves out requested {named} not in "
+        f"{data_csv}, the data.csv it was built from.\n"
+        "  The workflow is a preview built from that file's sample files.\n"
+        "  To build the workflow that runs, run extract-data.sh with the plan, "
+        "then the g1kwf generate command it prints.",
+        err=True,
+    )
+
+
 @cli.command()
 @click.argument("question")
 @click.option("--model", default=None, help="LLM model (e.g., anthropic/claude-sonnet-4-20250514)")
@@ -253,19 +279,16 @@ def compose(question: str, model: str, output_format: str, compute_env: str,
 
     # Generate plan
     click.echo("Generating workflow plan...", err=True)
-    try:
-        plan = plan_workflow(
-            intent=intent,
-            output_format=OutputFormat(output_format),
-            compute_environment=compute_env,
-            parallelism=parallelism,
-            ind_jobs=ind_jobs,
-            vcpus=vcpus,
-        )
-    except ValueError as e:
-        click.echo(f"Error: {e}", err=True)
-        raise SystemExit(1)
+    plan = plan_workflow(
+        intent=intent,
+        output_format=OutputFormat(output_format),
+        compute_environment=compute_env,
+        parallelism=parallelism,
+        ind_jobs=ind_jobs,
+        vcpus=vcpus,
+    )
     click.echo(f"  {plan.execution_hints.parallelism_reason}", err=True)
+    _warn_missing_chromosomes(intent)
 
     # Output
     if json_only:
@@ -329,21 +352,18 @@ def plan(intent_json: str, output_format: str, compute_env: str, parallelism: st
     """
     intent = ResearchIntent.model_validate_json(intent_json)
 
-    try:
-        result = plan_workflow(
-            intent=intent,
-            output_format=OutputFormat(output_format),
-            compute_environment=compute_env,
-            parallelism=parallelism,
-            ind_jobs=ind_jobs,
-            vcpus=vcpus,
-        )
-    except ValueError as e:
-        click.echo(f"Error: {e}", err=True)
-        raise SystemExit(1)
+    result = plan_workflow(
+        intent=intent,
+        output_format=OutputFormat(output_format),
+        compute_environment=compute_env,
+        parallelism=parallelism,
+        ind_jobs=ind_jobs,
+        vcpus=vcpus,
+    )
 
     # Both dials and the reason, to stderr.
     click.echo(f"  {result.execution_hints.parallelism_reason}", err=True)
+    _warn_missing_chromosomes(intent)
 
     click.echo(result.model_dump_json(indent=2))
 
