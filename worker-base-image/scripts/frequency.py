@@ -134,12 +134,10 @@ class Results:
             randomized_list = sample(list(list_p), n_p)
             result = Counter()
             r_ids = []
-            for pq in range(n_indiv):
-                if 2 * pq >= len(randomized_list):
-                    break
-                b_multiset = collections.Counter(mutation_index_array[randomized_list[2 * pq]])
-                # print('time, inidividual: %s' % ids[randomized_list[2 * pq]])
-                r_ids.append(ids[randomized_list[2 * pq]])
+            for pq in range(min(n_indiv, n_p)):
+                b_multiset = collections.Counter(mutation_index_array[randomized_list[pq]])
+                # print('time, inidividual: %s' % ids[randomized_list[pq]])
+                r_ids.append(ids[randomized_list[pq]])
                 result = result + b_multiset
             random_indiv.append(r_ids)
             mutation_overlap.append(result)
