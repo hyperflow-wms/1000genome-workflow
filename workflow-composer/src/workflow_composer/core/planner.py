@@ -18,10 +18,11 @@ from .models import (
     ExecutionHints,
     DataPreparationPlan,
 )
-from .generator import generate_workflow, BUNDLED_POPULATIONS_DIR, load_populations
+from .generator import generate_workflow, BUNDLED_POPULATIONS_DIR, load_data_csv, load_populations
 from .data_resolver import (
     create_data_preparation_plan,
     estimate_variant_count,
+    requested_chromosomes,
     CHROMOSOME_VARIANT_COUNT,
 )
 from .environment import ComputeEnvironment, MEMORY_BUDGET_PRESETS, recommend_for_environment
@@ -499,6 +500,29 @@ def _effective_parallelism(workflow: dict, resolved: Parallelism) -> Parallelism
     )
 
 
+def _chromosome_order(chromosome: str) -> tuple[int, int, str]:
+    """Sort key: chromosomes named by a number in numeric order, then any others as text."""
+    if chromosome.isdecimal():
+        return (0, int(chromosome), chromosome)
+    return (1, 0, chromosome)
+
+
+def missing_chromosomes(intent: ResearchIntent, data_csv: Path | None = None) -> list[str]:
+    """The requested chromosomes that ``data_csv`` lacks, each once, in chromosome order.
+
+    ``plan_workflow`` builds the plan's workflow from ``data_csv``, which
+    leaves these chromosomes out, while the plan's data preparation covers
+    them. ``data_csv`` defaults to ``DEFAULT_DATA_CSV``, read at call time
+    as ``plan_workflow`` does.
+    """
+    available = {c.chromosome for c in load_data_csv(data_csv or DEFAULT_DATA_CSV)}
+    return sorted(set(requested_chromosomes(intent)) - available, key=_chromosome_order)
+
+
+class UnsupportedChromosomeError(ValueError):
+    """A request names a chromosome other than "1" to "22", which ``plan_workflow`` cannot plan."""
+
+
 def plan_workflow(
     intent: ResearchIntent,
     output_format: OutputFormat = OutputFormat.HYPERFLOW,
@@ -528,7 +552,26 @@ def plan_workflow(
 
     Returns:
         Complete WorkflowPlan with workflow JSON, metadata, and hints
+
+    Raises:
+        UnsupportedChromosomeError: if the request names a chromosome other
+            than "1" to "22"; its message names each such chromosome once, in
+            the order ``missing_chromosomes`` uses.
     """
+    # The plan's download steps work for chromosomes 1 to 22 only: 1000
+    # Genomes publishes no annotation file for X and Y, and any other name
+    # gives URLs that do not exist.
+    unsupported = sorted(
+        set(requested_chromosomes(intent)) - {str(c) for c in range(1, 23)},
+        key=_chromosome_order,
+    )
+    if unsupported:
+        named = "chromosome" if len(unsupported) == 1 else "chromosomes"
+        raise UnsupportedChromosomeError(
+            f"Cannot plan requested {named} {', '.join(map(repr, unsupported))}: "
+            "only chromosomes 1 to 22 can be planned."
+        )
+
     # Use defaults if paths not provided
     data_csv = data_csv or DEFAULT_DATA_CSV
     populations_dir = populations_dir or DEFAULT_POPULATIONS_DIR
@@ -576,13 +619,14 @@ def plan_workflow(
     resolved = _effective_parallelism(workflow, resolved)
     logger.info(resolved.reason)
 
-    # Step 5: Convert format if needed
-    if output_format != OutputFormat.HYPERFLOW:
-        workflow = convert_workflow(workflow, output_format)
-
-    # Step 6: Extract statistics
+    # Step 5: Extract statistics from the HyperFlow workflow, before any
+    # conversion to a format without its processes and signals lists
     task_count = len(workflow["processes"])
     file_count = len(workflow["signals"])
+
+    # Step 6: Convert format if needed
+    if output_format != OutputFormat.HYPERFLOW:
+        workflow = convert_workflow(workflow, output_format)
 
     # Step 7: Generate descriptions
     description = generate_description(intent, data_plan, task_count)

@@ -35,6 +35,9 @@ bash extract-data.sh --plan plan.json --output-dir /path/to/workdir
 The script runs the tabix commands from the plan, builds `data.csv`, and prints
 the `g1kwf generate` command to run next. It does NOT require `g1kwf` installed.
 
+A workflow holds at most one region per chromosome, and `extract-data.sh`
+needs a JSON plan made for the `"local"` compute environment (`--env local`).
+
 ### Manual Data Access Patterns
 
 #### Full Chromosome Download

@@ -195,7 +195,7 @@ Add to Claude Desktop configuration:
   "mcpServers": {
     "1000genome": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.4"]
+      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.5"]
     }
   }
 }

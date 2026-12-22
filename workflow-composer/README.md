@@ -66,7 +66,7 @@ For Claude Desktop integration:
 python -m workflow_composer.mcp_server
 
 # Or via Docker
-docker run -i --rm hyperflowwms/1000genome-mcp:2.4
+docker run -i --rm hyperflowwms/1000genome-mcp:2.5
 ```
 
 Add to `~/.config/Claude/claude_desktop_config.json`:
@@ -75,7 +75,7 @@ Add to `~/.config/Claude/claude_desktop_config.json`:
   "mcpServers": {
     "1000genome": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.4"]
+      "args": ["run", "-i", "--rm", "hyperflowwms/1000genome-mcp:2.5"]
     }
   }
 }
@@ -134,6 +134,24 @@ before it plans. It reports on stderr each region whose coordinates it
 changed, and each region not in the table, whose coordinates come from the
 LLM unchecked.
 
+`compose` and `plan` build the plan's workflow from
+`workflow-generator/data.csv`, which lists the sample files
+`ALL.chr<N>.250000.vcf` for chromosomes 1 to 10 from the data image
+(`hyperflowwms/1000genome-data`). This workflow is a preview that reads those
+files, not the requested regions; a region's coordinates appear only in the
+plan's data preparation steps and parameters, and the plan's task and file
+counts and its estimated run time describe only the preview. For every
+request on chromosomes 1 to 22, both commands write the plan and print a
+warning on stderr naming each requested chromosome the file lacks. A request
+that names anything else as a chromosome, such as `chr6`, `99`, X or Y, stops
+with an error naming each of them, and no plan is written. `extract-data.sh`
+with the plan, followed by the `g1kwf generate` command it prints, builds the
+workflow that runs.
+`extract-data.sh` needs a JSON plan made with `--env local`. `plan` and
+`compose --json-only` write JSON, while `compose` without `--json-only` writes
+Markdown; plans for `--env aws` and `--env gcp` name `s3://` and `gs://`
+sources that the script cannot download.
+
 ### PLAN — Estimate costs and generate preliminary workflow
 
 Resolves the abstract request to concrete data sources:
@@ -173,6 +191,11 @@ g1kwf generate --data-csv data.csv --populations-dir populations/ -o workflow.js
 # Generate (specific populations only)
 g1kwf generate --data-csv data.csv --populations-dir populations/ --populations EUR,AFR -o workflow.json
 ```
+
+A run holds at most one region per chromosome. The workflow names its files
+by chromosome, so `data.csv` lists at most one VCF file per chromosome;
+`g1kwf generate` and the MCP `generate_workflow` tool stop with an error that
+names the chromosome and its VCF files when two rows share a chromosome.
 
 Task parallelism can be tuned based on cluster size (vCPUs).
 

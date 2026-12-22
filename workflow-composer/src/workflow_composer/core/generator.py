@@ -259,7 +259,21 @@ class HyperFlowGenerator:
                 rule.
             compute_environment: resolved ``ComputeEnvironment`` to clamp
                 against. Ignored when ``individuals`` is ``None``.
+
+        Raises:
+            ValueError: when two of ``chromosomes`` share a chromosome. The
+                output file names carry only the chromosome, so the workflow
+                would have files with two producers.
         """
+        vcf_files: dict[str, list[str]] = {}
+        for chrom in chromosomes:
+            vcf_files.setdefault(chrom.chromosome, []).append(chrom.vcf_file)
+        for c_num, files in vcf_files.items():
+            if len(files) > 1:
+                raise ValueError(
+                    f"More than one VCF file for chromosome {c_num}: {', '.join(files)}. "
+                    "A workflow takes one per chromosome, because it names its files by chromosome."
+                )
 
         # Shared input: columns.txt
         columns_signal = self._get_or_create_signal("columns.txt", is_input=True)
@@ -581,14 +595,19 @@ def generate_workflow(
     """Main entry point for workflow generation.
 
     Args:
-        data_csv: Path to data.csv
+        data_csv: Path to data.csv. Of the rows the chromosome filter keeps,
+            at most one may be for each chromosome (``HyperFlowGenerator.generate``).
         populations_dir: Path to populations/ directory
         ind_jobs: Number of individuals jobs per chromosome. Treated as a
             hint whenever
             ``individuals`` is supplied -- see below.
         name: Workflow name
         version: Workflow version
-        chromosome_filter: If provided, only process these chromosomes (e.g., ["6"] for HLA)
+        chromosome_filter: If provided, only process these chromosomes (e.g., ["6"] for HLA).
+            Those that ``data_csv`` lacks are left out without an error; when
+            none of them is in ``data_csv``, the workflow has no processes.
+            A caller that reports the left-out chromosomes compares its
+            request with ``data_csv`` itself (``planner.missing_chromosomes``).
         population_filter: If provided, only use these populations (e.g., ["EUR", "AFR"])
         individuals: I, the individual count after population filtering
             (e.g. the real ``columns.txt`` sample count). When given,
@@ -617,14 +636,13 @@ def generate_workflow(
     chromosomes = load_data_csv(data_csv)
     populations = load_populations(populations_dir)
 
-    # Apply chromosome filter if specified
+    # Apply chromosome filter if specified: keep the filter's chromosomes that
+    # data.csv has and leave out the others without an error. When none is in
+    # data.csv, no chromosome is left and the workflow has no processes.
+    # Callers that report the left-out chromosomes compare their request with
+    # data.csv themselves.
     if chromosome_filter:
         chromosomes = [c for c in chromosomes if c.chromosome in chromosome_filter]
-        if not chromosomes:
-            raise ValueError(
-                f"No chromosomes match filter {chromosome_filter}. "
-                f"Available: {[c.chromosome for c in load_data_csv(data_csv)]}"
-            )
 
     # Apply population filter if specified
     if population_filter:

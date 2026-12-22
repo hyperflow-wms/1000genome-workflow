@@ -3,6 +3,8 @@ Data source resolution and preparation planning.
 """
 from __future__ import annotations
 
+import re
+
 from .models import (
     ResearchIntent,
     DataPreparationPlan,
@@ -246,6 +248,17 @@ def estimate_region_size_mb(region: GenomicRegion) -> float:
     return (region_size_bp / chrom_length) * chrom_size_mb
 
 
+def requested_chromosomes(intent: ResearchIntent) -> list[str]:
+    """The chromosomes a request covers: those of its regions, else
+    ``intent.chromosomes``, else all autosomes 1 to 22 (a whole-genome request).
+    """
+    if intent.regions:
+        return list(set(r.chromosome for r in intent.regions))
+    if intent.chromosomes:
+        return intent.chromosomes
+    return [str(i) for i in range(1, 23)]
+
+
 def create_data_preparation_plan(
     intent: ResearchIntent,
     compute_environment: str = "aws"
@@ -256,13 +269,7 @@ def create_data_preparation_plan(
     steps = []
     total_transfer_mb = 0.0
 
-    # Determine chromosomes
-    if intent.regions:
-        chromosomes = list(set(r.chromosome for r in intent.regions))
-    elif intent.chromosomes:
-        chromosomes = intent.chromosomes
-    else:
-        chromosomes = [str(i) for i in range(1, 23)]  # All autosomes
+    chromosomes = requested_chromosomes(intent)
 
     use_remote = should_use_remote_extraction(intent.regions, chromosomes)
 
@@ -281,7 +288,9 @@ def create_data_preparation_plan(
                     continue
 
                 region_str = f"{chrom}:{region.start}-{region.end}"
-                region_tag = region.name.lower()
+                # The tag goes unquoted into file names in shell commands:
+                # keep letters, digits, "_" and "-" only.
+                region_tag = re.sub(r"[^a-z0-9_-]+", "_", region.name.lower()).strip("_") or "region"
                 output_vcf = f"ALL.chr{chrom}.{region_tag}.vcf"
                 output_ann = f"ALL.chr{chrom}.{region_tag}.annotation.vcf"
 
