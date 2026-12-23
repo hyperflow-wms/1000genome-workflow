@@ -22,8 +22,8 @@ for each count. 27 is odd, and Python's ``round(13.5)`` is 14, so a pair
 count taken with ``round(n / 2)``, with two different individuals in each
 pair, reads past the list of individuals. 26 is
 the smallest count a full run takes, because ``group_indivuals`` samples 26
-individuals. The script orders the individuals through a set, so the order
-differs between runs and no check depends on it.
+individuals. The script pairs the individuals in a random order, and no
+check depends on the order.
 """
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def write_inputs(folder: Path, n_individuals: int) -> None:
         for line, rs in enumerate(rs_numbers, start=1)
     ))
     # The members sit at the archive's root, as individuals_merge.py writes
-    # them; the script extracts them into chr<c>n/.
+    # them; the script reads them from the archive.
     with tarfile.open(folder / f"chr{CHROMOSOME}n.tar.gz", "w:gz") as tar:
         for name in ids:
             data = ("\n".join(mutations[name]) + "\n").encode()

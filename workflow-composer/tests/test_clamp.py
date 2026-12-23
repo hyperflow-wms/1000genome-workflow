@@ -125,15 +125,13 @@ def test_hint_above_row_count_is_capped_at_row_count():
         compute_environment=tiny_budget_env,
     )
     # The clamped, effective ind_jobs (reported in metadata) is exactly
-    # row_count. The emitted task count is threshold-1, not threshold, when
-    # actual_ind_jobs == threshold: step = ceil(threshold/threshold) = 1, and
-    # the counter-walking loop (`while counter < threshold`, unchanged by
-    # this task) then visits counter = 1..threshold-1. That off-by-one is a
-    # property of the pre-existing chunking arithmetic at this exact
-    # boundary, not of the clamp -- see TestRemainderHandling in
-    # test_generator.py, which exercises the same loop unchanged.
+    # row_count, and so is the emitted task count: step =
+    # ceil(threshold/threshold) = 1, and the counter-walking loop
+    # (`while counter < threshold`) visits counter = 0..threshold-1 -- see
+    # TestRemainderHandling in test_generator.py, which exercises the same
+    # loop.
     assert wf["metadata"]["parallelism"][0]["ind_jobs"] == HLA_ROW_COUNT
-    assert _individuals_task_count(wf) == HLA_ROW_COUNT - 1
+    assert _individuals_task_count(wf) == HLA_ROW_COUNT
 
 
 @pytest.mark.parametrize("hint", [1, 10, 50, 250, 100_000])

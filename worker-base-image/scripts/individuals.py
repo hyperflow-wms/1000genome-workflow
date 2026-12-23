@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
 
-import os
 import sys
 import itertools
 import time
-import tarfile
-import shutil
 
+import archive
 
-def compress(output, input_dir):
-    with tarfile.open(output, "w:gz") as file:
-        file.add(input_dir, arcname=os.path.basename(input_dir))
 
 def readfile(file):
     with open(file, 'r') as f:
@@ -34,15 +29,12 @@ def processing(inputfile, columfile, c, counter, stop, total):
     # if not os.path.exists(unzipped):
     #     decompress(inputfile, unzipped)
 
-    # This job handles the line range [counter, ending). When total == -1 the
-    # range simply runs to EOF (matching the original min(stop, len(file))).
+    # This job handles the variant range [counter, ending), 0-based and half
+    # open over the VCF's data lines; header lines, which start with '#', are
+    # not counted. When total == -1 the range runs to stop or to EOF.
     ending = stop if total == -1 else min(stop, total)
 
-    ### step 2
-    ## Giving a different directory name (chromosome no-counter) for each individuals job
-    ndir = 'chr{}n-{}/'.format(c, counter)
-
-    print("== Processing {} from line {} to {}".format(unzipped, counter, stop), flush=True)
+    print("== Processing {} from variant {} to {}".format(unzipped, counter, stop), flush=True)
 
     columndata = readfile(columfile)[0].rstrip('\n').split('\t')
 
@@ -55,8 +47,8 @@ def processing(inputfile, columfile, c, counter, stop, total):
     # columns.txt may name only some of the VCF's samples, in any order, so
     # each name's genotype column is looked up in the VCF's #CHROM line, the
     # header line that starts with '#CHROM' and a tab. That line is read from
-    # the start of the file, since this job's line range may begin after the
-    # header. A name that appears twice takes its first column.
+    # the start of the file, since this job's variant range covers data lines
+    # only. A name that appears twice takes its first column.
     header = None
     with open(inputfile) as f:
         for line in f:
@@ -79,21 +71,22 @@ def processing(inputfile, columfile, c, counter, stop, total):
         sys.exit("Error: the #CHROM line of {} lacks {} of the names in {}: {}".format(
             inputfile, len(missing), columfile, listed))
     columns = [sample_columns[name] for name in names]
-    os.makedirs(ndir, exist_ok=True)
 
-    # Stream the input VCF over this job's line range [counter, ending), filling
-    # per-individual output buffers in a single pass. Each line is read, split
-    # once, used to append its row to the matching individuals' buffers, then
-    # discarded. Memory stays proportional to the (small) output rather than to
-    # the whole VCF, which lets many jobs run in parallel without exhausting RAM.
+    # Stream the input VCF over this job's variant range [counter, ending),
+    # filling per-individual output buffers in a single pass. Each line is read,
+    # split once, used to append its row to the matching individuals' buffers,
+    # then discarded. Memory stays proportional to the (small) output rather
+    # than to the whole VCF, which lets many jobs run in parallel without
+    # exhausting RAM.
     tic_fill = time.perf_counter()
     buffers = [[] for _ in range(end_data)]
     n_lines = 0
     n_skipped = 0
     with open(inputfile) as f:
-        for line in itertools.islice(f, counter, ending):
-            if line.startswith('#'):
-                continue
+        # Header lines are dropped before slicing, so [counter, ending) counts
+        # variants rather than file lines.
+        data_lines = (line for line in f if not line.startswith('#'))
+        for line in itertools.islice(data_lines, counter, ending):
             fields = line.rstrip('\n').split('\t')
             try:
                 # The global allele frequency is the INFO key AF; flags without '=' are ignored
@@ -116,23 +109,14 @@ def processing(inputfile, columfile, c, counter, stop, total):
     print("== Kept {} lines, skipped {} without a readable AF, filled {} individuals in {:0.2f} sec".format(
         n_lines, n_skipped, end_data, time.perf_counter() - tic_fill), flush=True)
 
-    for i in range(0, end_data):
-        name = columndata[i + start_data]
-        filename = "{}/chr{}.{}".format(ndir, c, name)
-        with open(filename, 'w') as f:
-            f.write(''.join(buffers[i]))
-
     outputfile = "chr{}n-{}-{}.tar.gz".format(c, counter, stop)
     print("== Done. Zipping {} files into {}.".format(end_data, outputfile), flush=True)
 
-    # tar -zcf .. /$outputfile .
-    compress(outputfile, ndir)
-
-    # Cleaning temporary files
-    try:
-        shutil.rmtree(ndir)
-    except OSError as e:
-        print("Error: %s : %s" % (ndir, e.strerror), flush=True)
+    # The archive is written straight from the buffers, with no staging
+    # folder; archive.py describes its layout.
+    archive.write_archive(outputfile, {
+        "chr{}.{}".format(c, name): buffers[i] for i, name in enumerate(names)
+    })
 
     print("= Chromosome {} processed in {:0.2f} seconds.".format(c, time.perf_counter() - tic), flush=True)
 

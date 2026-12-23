@@ -5,8 +5,10 @@ import time
 tic = time.perf_counter()
 import numpy as np
 # import numpy.ma as ma
+import random
 from random import sample
 import os.path
+import sys
 import matplotlib
 
 matplotlib.use('Agg')
@@ -55,12 +57,13 @@ chrom = 'chr' + str(c)
 font = {'family': 'serif', 'size': 14}
 plt.rc('font', **font)
 
-# untar input data
+# The input archive chr{N}n.tar.gz is read in place, one member at a time, in
+# ReadData.read_individuals. Nothing is extracted, so the tasks of a chromosome
+# that run in one working folder share no extraction folder; they all only read
+# the archive. See archive.py.
 import tarfile
 
-tar = tarfile.open(chrom + 'n.tar.gz')
-tar.extractall(path='./' + chrom + 'n')
-tar.close()
+import archive
 
 
 class ReadData:
@@ -79,7 +82,14 @@ class ReadData:
         f.close()
         genome_ids = text.split()
 
-        ids = list(set(all_ids) & set(genome_ids))
+        # One fixed order, the same in mutation_overlap.py, since both scripts
+        # write the mutation index array file in it: the sorted names, shuffled
+        # by a private generator so that the random draws are left alone. Not
+        # name order: half_pair_individuals in mutation_overlap.py compares
+        # the first half with the second, and name order would split the
+        # individuals by sample origin (HG before NA).
+        ids = sorted(set(all_ids) & set(genome_ids))
+        random.Random(0).shuffle(ids)
         print('time: %s' % (time.perf_counter() - tic))
         return ids
 
@@ -106,16 +116,28 @@ class ReadData:
     def read_individuals(self, ids, rs_numbers):
         print('reading in individual mutation files')
         tic = time.perf_counter()
-        mutation_index_array = []
-        for name in ids:
-            filename = data_dir + chrom + 'n/' + chrom + '.' + name
-            f = open(filename, 'r')
-            text = []
-            for item in f:
-                item = item.split()
-                text.append(item[1])
-            sifted_mutations = list(set(rs_numbers).intersection(text))
-            mutation_index_array.append(sifted_mutations)
+
+        # One member at a time, keeping only each individual's sifted
+        # mutations, so memory does not grow with the region. The result is
+        # in the order of ids.
+        wanted = {'{}.{}'.format(chrom, name): i for i, name in enumerate(ids)}
+        rs = set(rs_numbers)
+        mutation_index_array = [None] * len(ids)
+
+        for member, lines in archive.read_archive(chrom + 'n.tar.gz'):
+            index = wanted.get(member)
+            if index is None:
+                continue
+            text = [item.split()[1] for item in lines]
+            mutation_index_array[index] = list(rs.intersection(text))
+
+        missing = sorted(ids[i] for i, found in enumerate(mutation_index_array) if found is None)
+        if missing:
+            listed = ', '.join(missing[:10])
+            if len(missing) > 10:
+                listed += ' and {} more'.format(len(missing) - 10)
+            sys.exit("Error: {} lacks {} of the individuals named in {} and columns.txt: {}".format(
+                chrom + 'n.tar.gz', len(missing), POP, listed))
 
         print('time: %s' % (time.perf_counter() - tic))
         return mutation_index_array

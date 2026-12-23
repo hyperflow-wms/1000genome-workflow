@@ -361,8 +361,12 @@ class HyperFlowGenerator:
 
             # === INDIVIDUALS JOBS ===
             # (mirrors daxgen.py lines 108-124)
+            # Each task takes the variants [counter, stop), 0-based and half
+            # open over the VCF's data lines, as individuals.py counts them;
+            # the script caps the last task's stop at the row count.
             individuals_output_signals = []
-            counter = 1
+            individuals_output_names = []
+            counter = 0
 
             while counter < threshold:
                 stop = counter + step
@@ -370,6 +374,7 @@ class HyperFlowGenerator:
                 out_name = f"chr{c_num}n-{counter}-{stop}.tar.gz"
                 out_signal = self._get_or_create_signal(out_name)
                 individuals_output_signals.append(out_signal)
+                individuals_output_names.append(out_name)
 
                 self._add_process(
                     name="individuals",
@@ -387,10 +392,8 @@ class HyperFlowGenerator:
             merged_signal = self._get_or_create_signal(merged_name)
             individuals_merged_signals.append(merged_signal)
 
-            merge_args = [c_num] + [
-                f"chr{c_num}n-{1 + i*step}-{1 + (i+1)*step}.tar.gz"
-                for i in range(len(individuals_output_signals))
-            ]
+            # The merge takes the names the loop above emitted, in order.
+            merge_args = [c_num] + individuals_output_names
 
             self._add_process(
                 name="individuals_merge",

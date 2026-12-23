@@ -3,9 +3,11 @@ Tests for ``scripts/individuals.py``: the allele frequency it reads, and
 the genotype column it reads for each individual.
 
 The script runs as the image runs it: as a subprocess, with its arguments,
-in a folder that holds the VCF and ``columns.txt``. For each data line it
-reads the global allele frequency, the value of the INFO key ``AF``, and
-gives the line to every individual whose first haplotype is ``'0'`` when
+in a folder that holds the VCF and ``columns.txt``. A job covers the
+variants ``[counter, stop)``, counted from 0 over the VCF's data lines;
+header lines are not counted. For each data line in that range it reads
+the global allele frequency, the value of the INFO key ``AF``, and gives
+the line to every individual whose first haplotype is ``'0'`` when
 that frequency is at least 0.5 and ``'1'`` otherwise. When ``AF`` holds
 several values, the first one decides. The output archive holds one file
 per individual, ``chr<c>.<id>``, with one row per line it received; the
@@ -14,7 +16,7 @@ row's last column is the ``AF`` value.
 ``columns.txt`` names the individuals after the VCF's nine fixed columns.
 The script finds each name's genotype column by name in the VCF's
 ``#CHROM`` line, the header line that starts with ``#CHROM`` and a tab,
-which it reads from the start of the input file whatever line range the
+which it reads from the start of the input file whatever variant range the
 job covers. A ``columns.txt`` that names some of the VCF's
 samples, in any order, gives each named individual the rows that its own
 column selects, and the archive holds no file for the other samples. The
@@ -162,10 +164,10 @@ def run(
     )
     (folder / "columns.txt").write_text(header)
     (folder / VCF_FILE).write_text(header + "".join(vcf_line(line) for line in lines))
-    # The job covers the file's lines [1, n_lines), all its data lines.
-    n_lines = 1 + len(lines)
+    # The job covers the variants [0, n_variants), all of them.
+    n_variants = len(lines)
     result = subprocess.run(
-        [sys.executable, str(SCRIPT), VCF_FILE, CHROMOSOME, "1", str(n_lines), str(n_lines)],
+        [sys.executable, str(SCRIPT), VCF_FILE, CHROMOSOME, "0", str(n_variants), str(n_variants)],
         cwd=folder,
         capture_output=True,
         text=True,
@@ -173,7 +175,7 @@ def run(
     )
     if result.returncode != 0:
         pytest.fail(f"individuals.py exited with {result.returncode}:\n{result.stderr}")
-    return folder / f"chr{CHROMOSOME}n-1-{n_lines}.tar.gz", result
+    return folder / f"chr{CHROMOSOME}n-0-{n_variants}.tar.gz", result
 
 
 def test_script_exits_with_status_zero(run):
@@ -224,7 +226,7 @@ def run_script(
     folder: Path, columns: list[str], vcf: str, counter: int, stop: int,
 ) -> subprocess.CompletedProcess[str]:
     """Write columns.txt, naming ``columns`` after the fixed columns, and
-    the VCF, then run the script over the file's lines [counter, stop)."""
+    the VCF, then run the script over the variants [counter, stop)."""
     (folder / "columns.txt").write_text("\t".join(VCF_HEADER + columns) + "\n")
     (folder / VCF_FILE).write_text(vcf)
     return subprocess.run(
@@ -248,10 +250,10 @@ def archive_files(archive: Path) -> dict[str, str]:
 
 def selected_rows(name: str, counter: int, stop: int) -> str:
     """Return the rows that the individual's own VCF column selects among
-    the lines [counter, stop) of VCF_TEXT, in file order."""
+    the variants [counter, stop) of VCF_TEXT, in file order."""
     receivers = {line.pos: (af, names) for line, af, names in KEPT_LINES.values()}
     rows = []
-    for index, line in enumerate(DATA_LINES, start=len(HEADER_LINES)):
+    for index, line in enumerate(DATA_LINES):
         if counter <= index < stop and line.pos in receivers:
             af, names = receivers[line.pos]
             if name in names:
@@ -262,12 +264,12 @@ def selected_rows(name: str, counter: int, stop: int) -> str:
 @pytest.mark.parametrize(
     "counter, stop",
     [
-        pytest.param(0, N_LINES, id="whole-file"),
-        # Starts past the header and past the first two data lines, the second
-        # of which gives rows to the named individuals.
-        pytest.param(len(HEADER_LINES) + 2, N_LINES, id="range-after-header"),
+        pytest.param(0, len(DATA_LINES), id="whole-file"),
+        # Starts past the first two data lines, the second of which gives rows
+        # to the named individuals; the #CHROM line lies before the range.
+        pytest.param(2, len(DATA_LINES), id="range-after-header"),
         # Ends before the last line, which gives a row to a named individual.
-        pytest.param(0, N_LINES - 1, id="range-before-last-line"),
+        pytest.param(0, len(DATA_LINES) - 1, id="range-before-last-line"),
     ],
 )
 def test_named_individuals_get_the_rows_of_their_own_vcf_columns(tmp_path, counter, stop):
