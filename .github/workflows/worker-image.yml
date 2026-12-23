@@ -1,6 +1,26 @@
-# Builds the 1000genome worker image, and publishes it when the change lands on
-# main. The image tag encodes the job-executor version (1.3-je1.4.1), so merging
-# a Renovate bump of worker-image/Makefile is what produces a new tag.
+# Tests the 1000genome worker scripts, builds the worker base image and the
+# worker image on it, and publishes them when the change lands on main. The
+# tests run in a job of their own, and the build runs only when they pass.
+#
+# One version, such as 1.9, names both images: VERSION in
+# worker-base-image/Makefile, VERSION in worker-image/Makefile and the tag in
+# the FROM line of worker-image/Dockerfile must be equal, or the job fails
+# before building. The base is tagged <VERSION> and latest. The worker is tagged
+# <VERSION>-je<job executor>, such as 1.9-je1.4.3, and <VERSION>-latest; a
+# Renovate bump of the job executor in worker-image/Makefile thus makes a new
+# worker tag on the published base.
+#
+# Both version tags are checked on Docker Hub before anything is built, and each
+# image is pushed only when its tag is missing. A tag counts as missing only when
+# docker buildx imagetools inspect reports it not found; any other error, such
+# as a rate limit, fails the job. The version tag is pushed after the moving
+# one, so a version tag on Docker Hub counts as fully pushed. A missing base is
+# built, and the worker is built on it. A published base is pulled, and the
+# worker is built on it, if the base's label
+# io.github.hyperflow-wms.worker-base.source, the git object ids of the
+# committed Dockerfile and scripts/ it was built from, matches the checkout's.
+# Otherwise the job fails, so a change to the base's Dockerfile or scripts
+# needs a new VERSION in all three places.
 
 name: worker-image
 
@@ -20,13 +40,33 @@ on:
   workflow_dispatch:
     inputs:
       push:
-        description: 'Push the built image to Docker Hub'
+        description: 'Push the built images to Docker Hub'
         type: boolean
         default: false
 
 jobs:
-  worker-image:
+  # The worker script tests, on the runner's Python, in a job without the
+  # Docker Hub secrets. A failure stops the build job, which needs this one.
+  test:
     runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test the worker scripts
+        env:
+          MPLCONFIGDIR: ${{ runner.temp }}/matplotlib
+        run: |
+          python3 -m pip install pytest numpy matplotlib
+          python3 -m pytest -rs worker-base-image/tests
+
+  worker-image:
+    needs: test
+    runs-on: ubuntu-22.04
+    # Every publishing run (a main-branch push, or a manual run with push from
+    # any ref) shares one group, so two runs never check and push at once.
+    concurrency:
+      group: worker-image-${{ (github.event_name == 'push' || inputs.push) && 'publish' || github.ref }}
+      cancel-in-progress: false
     env:
       # Publish on a main-branch push, or when a manual run asks for it.
       DO_PUSH: ${{ github.event_name == 'push' || inputs.push }}
@@ -35,8 +75,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Log in before building: pulling the base image counts against the
-      # anonymous Docker Hub rate limit, which shared runners routinely exhaust.
+      # The versions, the worker tag and the base's source label, read once
+      # from the Makefiles and the worker's FROM line.
+      - name: Read versions
+        run: |
+          base_version=$(make -s -C worker-base-image --eval='print-version: ; @echo $(VERSION)' print-version)
+          worker_version=$(make -s -C worker-image --eval='print-version: ; @echo $(VERSION)' print-version)
+          worker_tag=$(make -s -C worker-image --eval='print-tag: ; @echo $(TAG)' print-tag)
+          from_tag=$(sed -n 's|^FROM hyperflowwms/1000genome-worker-base:||p' worker-image/Dockerfile)
+          base_source=$(make -s -C worker-base-image --eval='print-source: ; @echo $(SOURCE)' print-source)
+          if [ "$base_version" != "$worker_version" ] || [ "$base_version" != "$from_tag" ]; then
+            echo "::error::VERSION in worker-base-image/Makefile ($base_version), VERSION in worker-image/Makefile ($worker_version) and the tag in the FROM line of worker-image/Dockerfile ($from_tag) must be equal."
+            exit 1
+          fi
+          echo "BASE_VERSION=$base_version" >> "$GITHUB_ENV"
+          echo "WORKER_TAG=$worker_tag" >> "$GITHUB_ENV"
+          echo "BASE_SOURCE=$base_source" >> "$GITHUB_ENV"
+
+      # Log in before checking and building: registry lookups and pulls count
+      # against the anonymous Docker Hub rate limit, which shared runners
+      # routinely exhaust.
       - name: Login to Docker Hub
         if: env.HAVE_DOCKERHUB == 'true'
         uses: docker/login-action@v3
@@ -44,12 +102,72 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      # Checks both version tags before anything is built, and records which
+      # ones are on Docker Hub. For a missing tag buildx prints
+      # "ERROR: docker.io/<image>:<tag>: not found", which containerd's resolver
+      # returns only for a 404 (buildx v0.39.1 cmd/buildx/main.go, containerd
+      # v2.4.2 core/remotes/docker/resolver.go). Any other output, such as an
+      # "unexpected status" for a rate limit, fails the job. A published base is
+      # pulled for the worker build, and its source label must match the
+      # checkout's.
+      - name: Check for published tags
+        id: published
+        run: |
+          base="hyperflowwms/1000genome-worker-base:$BASE_VERSION"
+          worker="hyperflowwms/1000genome-worker:$WORKER_TAG"
+          published() {
+            if out=$(docker buildx imagetools inspect --raw "$1" 2>&1); then
+              echo "$1 is on Docker Hub."
+              return 0
+            fi
+            case "$out" in
+              *"ERROR: docker.io/$1: not found")
+                echo "$1 is not on Docker Hub."
+                return 1 ;;
+            esac
+            printf '%s\n' "$out"
+            echo "::error::docker buildx imagetools inspect $1 failed for a reason other than a missing tag; see the output above."
+            exit 1
+          }
+          base_exists=false
+          worker_exists=false
+          if published "$base"; then base_exists=true; fi
+          if published "$worker"; then worker_exists=true; fi
+
+          if [ "$base_exists" = true ]; then
+            docker pull "$base"
+            label=$(docker image inspect --format '{{ index .Config.Labels "io.github.hyperflow-wms.worker-base.source" }}' "$base")
+            if [ -z "$label" ] || [ "$label" != "$BASE_SOURCE" ]; then
+              echo "::error::$base on Docker Hub was built from other contents of worker-base-image/Dockerfile and scripts/ than this checkout's: its label io.github.hyperflow-wms.worker-base.source is '$label', the checkout's is '$BASE_SOURCE'. Raise VERSION in worker-base-image/Makefile and worker-image/Makefile, and the tag in the FROM line of worker-image/Dockerfile."
+              exit 1
+            fi
+          fi
+          if [ "$worker_exists" = true ]; then
+            echo "::warning::$worker is already on Docker Hub, so this run does not push it. To publish a change to the worker image, raise VERSION in worker-base-image/Makefile and worker-image/Makefile, and the tag in the FROM line of worker-image/Dockerfile."
+          fi
+
+          echo "base_exists=$base_exists" >> "$GITHUB_OUTPUT"
+          echo "worker_exists=$worker_exists" >> "$GITHUB_OUTPUT"
+
+      # Builds a missing base. The worker below is built FROM the local base:
+      # this one, or the published one pulled above.
+      - name: Build base image
+        if: steps.published.outputs.base_exists == 'false'
+        run: make -C worker-base-image image
+
       - name: Build worker image
         run: make -C worker-image image
 
       - name: Show built tags
         run: docker images 'hyperflowwms/1000genome-worker'
 
-      - name: Push
-        if: env.DO_PUSH == 'true' && env.HAVE_DOCKERHUB == 'true'
-        run: make -C worker-image push
+      # The pushes send the images built above; -o image keeps make from
+      # building them again. The base goes first, so a pushed worker never
+      # names a base that is not on Docker Hub.
+      - name: Push base image
+        if: env.DO_PUSH == 'true' && env.HAVE_DOCKERHUB == 'true' && steps.published.outputs.base_exists == 'false'
+        run: make -o image -C worker-base-image push
+
+      - name: Push worker image
+        if: env.DO_PUSH == 'true' && env.HAVE_DOCKERHUB == 'true' && steps.published.outputs.worker_exists == 'false'
+        run: make -o image -C worker-image push
