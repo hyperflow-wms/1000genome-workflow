@@ -5,6 +5,7 @@ import time
 tic = time.perf_counter()
 import numpy as np
 # import numpy.ma as ma
+import random
 from random import sample
 import os.path
 import sys
@@ -81,7 +82,14 @@ class ReadData:
         f.close()
         genome_ids = text.split()
 
-        ids = list(set(all_ids) & set(genome_ids))
+        # One fixed order, the same in mutation_overlap.py, since both scripts
+        # write the mutation index array file in it: the sorted names, shuffled
+        # by a private generator so that the random draws are left alone. Not
+        # name order: half_pair_individuals in mutation_overlap.py compares
+        # the first half with the second, and name order would split the
+        # individuals by sample origin (HG before NA).
+        ids = sorted(set(all_ids) & set(genome_ids))
+        random.Random(0).shuffle(ids)
         print('time: %s' % (time.perf_counter() - tic))
         return ids
 

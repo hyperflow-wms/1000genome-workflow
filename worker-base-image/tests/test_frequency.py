@@ -21,9 +21,9 @@ Each check runs with 30 individuals, fewer than 52, where every round draws
 all of them, and with 60, where every round draws 52. A draw that takes
 every second individual of the shuffled list draws 15 and 30. The script
 runs once for each count, and the two runs happen at the same time, since
-each writes 1,000 plots. The script orders the individuals through a set
-and draws them without a fixed seed, so no check depends on the order or
-on which individuals a round draws.
+each writes 1,000 plots. The script draws the individuals without a fixed
+seed, so no check depends on which individuals a round draws or in which
+order.
 """
 from __future__ import annotations
 

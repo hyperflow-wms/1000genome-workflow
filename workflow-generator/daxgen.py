@@ -91,7 +91,8 @@ for row in datacsv:
   if rest != 0: 
     sys.exit("ERROR: for file {}: required individuals jobs {} does not divide the number of rows {}.".format(base_file, ind_jobs, threshold))
 
-  counter = 0
+  # The bash scripts count file lines from 1 (sed rejects line 0); the Python scripts count variants from 0.
+  counter = 1 if options.use_bash else 0
 
   individuals_jobs = []
   output_files = []

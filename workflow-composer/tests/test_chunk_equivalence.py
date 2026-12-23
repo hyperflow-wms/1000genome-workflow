@@ -18,9 +18,10 @@ in general. Instead:
 - ``test_individuals_output_is_a_pure_function_of_its_args`` proves a
   chunk's *content* is a pure function of its (counter, stop) args, so
   re-chunking (moving where boundaries fall) is safe: it runs
-  ``individuals.py`` with the exact args recorded in the preserved HLA
-  baseline workflow and diffs the extracted output tree against the
-  preserved baseline tarball's extracted tree. Per the harness-level rule
+  ``individuals.py`` with the args of the HLA baseline workflow's first chr6
+  task and diffs the extracted output tree against the baseline tarball's
+  extracted tree. The baseline must be regenerated with these scripts and
+  this generator. Per the harness-level rule
   (never diff .tar.gz bytes -- gzip/tar embed timestamps), the comparison
   extracts both archives first.
 
@@ -183,12 +184,15 @@ def _extract(tar_path: Path, dest: Path) -> dict[str, bytes]:
 )
 @pytest.mark.skipif(not INDIVIDUALS_SCRIPT.exists(), reason="individuals.py not available")
 def test_individuals_output_is_a_pure_function_of_its_args(tmp_path):
-    """Re-run the exact chunk recorded in the preserved baseline workflow
-    (chr6, [0, 16605) of 166052) against a fresh copy of the same input, and
-    prove the *extracted* output tree is identical to the preserved
-    baseline's extracted tree. This is what makes re-chunking (a clamp
-    moving where the [counter, stop) boundaries fall) safe: each chunk's
-    content depends only on its own args, not on which other chunks exist.
+    """Re-run the first chr6 chunk of the baseline workflow (chr6,
+    [0, 16606) of 166052) against a fresh copy of the same input, and
+    prove the *extracted* output tree is identical to the baseline's
+    extracted tree. The baseline must be regenerated with these scripts and
+    this generator: a baseline from 1-based ranges holds
+    chr6n-1-16606.tar.gz, made from different variants. This is what makes
+    re-chunking (a clamp moving where the [counter, stop) boundaries fall)
+    safe: each chunk's content depends only on its own args, not on which
+    other chunks exist.
 
     Never compares .tar.gz bytes directly -- gzip/tar embed timestamps, so
     archives with identical contents differ (verified: 3596362 vs 3604677
@@ -196,8 +200,8 @@ def test_individuals_output_is_a_pure_function_of_its_args(tmp_path):
     """
     baseline_vcf = BASELINE_DIR / "ALL.chr6.hla.vcf"
     baseline_columns = BASELINE_DIR / "columns.txt"
-    baseline_tarball = BASELINE_DIR / "chr6n-0-16605.tar.gz"
-    assert baseline_tarball.exists(), "preserved baseline chr6n-0-16605.tar.gz missing"
+    baseline_tarball = BASELINE_DIR / "chr6n-0-16606.tar.gz"
+    assert baseline_tarball.exists(), "preserved baseline chr6n-0-16606.tar.gz missing"
 
     work_dir = tmp_path / "work"
     work_dir.mkdir()
@@ -205,10 +209,13 @@ def test_individuals_output_is_a_pure_function_of_its_args(tmp_path):
     shutil.copy2(baseline_vcf, work_dir / "ALL.chr6.hla.vcf")
     shutil.copy2(baseline_columns, work_dir / "columns.txt")
 
-    # Exact args recorded in tests/integration/workflow-eur-afr-hla-baseline/workflow.json
-    # for the first individuals task on chr6: the variants [0, 16605), counted
-    # from 0 over the VCF's data lines.
-    args = ["ALL.chr6.hla.vcf", "6", "0", "16605", "166052"]
+    # The args of the first individuals task on chr6 in
+    # tests/integration/workflow-eur-afr-hla-baseline/workflow.json, once the
+    # baseline is regenerated with these scripts and this generator: the
+    # variants [0, 16606), counted from 0 over the VCF's data lines. The
+    # generator rounds the step up, so 166052 variants in 10 jobs give
+    # steps of 16606.
+    args = ["ALL.chr6.hla.vcf", "6", "0", "16606", "166052"]
     result = subprocess.run(
         [sys.executable, str(INDIVIDUALS_SCRIPT), *args],
         cwd=work_dir,
@@ -220,7 +227,7 @@ def test_individuals_output_is_a_pure_function_of_its_args(tmp_path):
         f"individuals.py failed:\nstdout={result.stdout}\nstderr={result.stderr}"
     )
 
-    fresh_tarball = work_dir / "chr6n-0-16605.tar.gz"
+    fresh_tarball = work_dir / "chr6n-0-16606.tar.gz"
     assert fresh_tarball.exists(), f"expected output not produced: {fresh_tarball}"
 
     fresh_files = _extract(fresh_tarball, tmp_path / "fresh_extract")

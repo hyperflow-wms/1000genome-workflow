@@ -14,9 +14,19 @@ an empty-named directory member, then one file per individual,
    inputs, or in all of them, keep their file.
 2. When one input lacks the last individual that the other holds, the
    script exits with a non-zero status.
+3. Such a failed merge leaves the folder as it was: an earlier
+   ``chr<c>n.tar.gz`` keeps its bytes, and no new file, partial archive or
+   temporary file, remains.
+4. With a soft limit on open files below its number of inputs, and a hard
+   limit above it, the script raises the soft limit and merges them.
+5. ``archive.py``, imported in the test, keeps at most one member in each
+   tarfile handle it reads, in a merge and in ``read_archive``: tarfile
+   would otherwise hold every member it has read until the handle closes.
 """
 from __future__ import annotations
 
+import importlib
+import resource
 import subprocess
 import sys
 import tarfile
@@ -103,3 +113,82 @@ def test_input_without_the_last_individual_stops_the_merge(tmp_path, short):
     result = run_merge(tmp_path, inputs)
 
     assert result.returncode != 0, result.stdout
+
+
+@pytest.mark.parametrize("earlier", [True, False], ids=["earlier-output", "no-earlier-output"])
+def test_failed_merge_leaves_the_folder_as_it_was(tmp_path, earlier):
+    last = sorted(INDIVIDUALS)[-1]
+    short = {name: text for name, text in INPUTS[1].items() if name != last}
+    inputs = [
+        write_input(tmp_path, f"chr{CHROMOSOME}n-{k * 10}-{k * 10 + 10}.tar.gz", contents)
+        for k, contents in enumerate([INPUTS[0], short])
+    ]
+    output = tmp_path / f"chr{CHROMOSOME}n.tar.gz"
+    if earlier:
+        assert run_merge(tmp_path, inputs[:1]).returncode == 0
+        before = output.read_bytes()
+    files = sorted(path.name for path in tmp_path.iterdir())
+
+    result = run_merge(tmp_path, inputs)
+
+    assert result.returncode != 0, result.stdout
+    assert sorted(path.name for path in tmp_path.iterdir()) == files
+    if earlier:
+        assert output.read_bytes() == before
+
+
+def test_merge_raises_a_soft_open_file_limit_below_its_input_count(tmp_path):
+    soft = 32
+    _, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    contents = [INPUTS[k % len(INPUTS)] for k in range(2 * soft)]
+    inputs = [
+        write_input(tmp_path, f"chr{CHROMOSOME}n-{k}-{k + 1}.tar.gz", text)
+        for k, text in enumerate(contents)
+    ]
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), CHROMOSOME, *inputs],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard)),
+    )
+
+    assert result.returncode == 0, result.stderr
+    with tarfile.open(tmp_path / f"chr{CHROMOSOME}n.tar.gz", "r:gz") as tar:
+        merged = {
+            member.name: tar.extractfile(member).read().decode()
+            for member in tar.getmembers()
+            if member.isfile()
+        }
+    assert merged == {
+        f"chr{CHROMOSOME}.{name}": "".join(text[name] for text in contents)
+        for name in INDIVIDUALS
+    }
+
+
+def test_archive_keeps_no_read_members_in_its_handles(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    archive = importlib.import_module("archive")
+    inputs = [
+        str(tmp_path / write_input(tmp_path, f"chr{CHROMOSOME}n-{k * 10}-{k * 10 + 10}.tar.gz", contents))
+        for k, contents in enumerate(INPUTS)
+    ]
+    output = str(tmp_path / f"chr{CHROMOSOME}n.tar.gz")
+    handles = []
+    open_archive = tarfile.open
+
+    def recording_open(*args, **kwargs):
+        handle = open_archive(*args, **kwargs)
+        handles.append(handle)
+        return handle
+
+    monkeypatch.setattr(tarfile, "open", recording_open)
+    archive.merge_archives(output, inputs)
+    read = list(archive.read_archive(output))
+
+    assert [name for name, _ in read] == [f"chr{CHROMOSOME}.{name}" for name in sorted(INDIVIDUALS)]
+    readers = [handle for handle in handles if handle.mode == "r"]
+    assert len(readers) == len(inputs) + 1
+    assert all(len(handle.members) <= 1 for handle in readers), [len(handle.members) for handle in readers]

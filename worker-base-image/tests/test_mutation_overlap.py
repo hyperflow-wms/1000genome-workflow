@@ -22,8 +22,8 @@ for each count. 27 is odd, and Python's ``round(13.5)`` is 14, so a pair
 count taken with ``round(n / 2)``, with two different individuals in each
 pair, reads past the list of individuals. 26 is
 the smallest count a full run takes, because ``group_indivuals`` samples 26
-individuals. The script orders the individuals through a set, so the order
-differs between runs and no check depends on it.
+individuals. The script pairs the individuals in a random order, and no
+check depends on the order.
 """
 from __future__ import annotations
 

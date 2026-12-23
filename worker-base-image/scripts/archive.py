@@ -14,8 +14,10 @@ read these members in memory, with no staging folder on disk.
 
 import io
 import os
+import resource
 import tarfile
 import time
+import uuid
 
 DIR_MODE = 0o755
 FILE_MODE = 0o644
@@ -58,21 +60,42 @@ def merge_archives(archive, inputs):
     read once: a .tar.gz is not seekable, so looking members up by name would
     decompress the archive again for every lookup. Inputs that do not hold
     the same members in the same order raise ValueError.
+
+    All inputs are open at once, so a soft limit on open files below their
+    count plus 64 is raised, as far as the hard limit allows.
+
+    The merge is written to a temporary file next to `archive` and renamed
+    onto it only once complete. A failed merge removes the temporary file,
+    so it leaves no partial archive and keeps an earlier one.
     """
     mtime = int(time.time())
     uid, gid = os.getuid(), os.getgid()
+
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    needed = len(inputs) + 64
+    if hard != resource.RLIM_INFINITY:
+        needed = min(needed, hard)
+    if soft != resource.RLIM_INFINITY and soft < needed:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (needed, hard))
+
     handles = [tarfile.open(path, "r:*") for path in inputs]
 
     def members(handle):
         # A function rather than a generator expression, so that each stream
         # reads its own handle and not the last one the loop bound.
         for member in handle:
+            # tarfile keeps every member it reads; each is read once here.
+            handle.members.clear()
             if member.isfile():
                 yield member.name, handle.extractfile(member)
 
+    # A random name, so that merges running at the same time do not share
+    # it. tarfile creates it with the permissions open() gives, which the
+    # renamed archive keeps; mkstemp would make it 0600.
+    partial = "{}.{}.tmp".format(archive, uuid.uuid4().hex)
     try:
         streams = [members(h) for h in handles]
-        with tarfile.open(archive, "w:gz") as out:
+        with tarfile.open(partial, "w:gz") as out:
             root = _member("", DIR_MODE, mtime, uid, gid)
             root.type = tarfile.DIRTYPE
             out.addfile(root)
@@ -89,6 +112,11 @@ def merge_archives(archive, inputs):
                 member = _member(name, FILE_MODE, mtime, uid, gid)
                 member.size = len(payload)
                 out.addfile(member, io.BytesIO(payload))
+        os.replace(partial, archive)
+    except BaseException:
+        if os.path.exists(partial):
+            os.remove(partial)
+        raise
     finally:
         for h in handles:
             h.close()
@@ -101,7 +129,11 @@ def read_archive(archive):
     would return them.
     """
     with tarfile.open(archive, "r:*") as handle:
-        for member in handle.getmembers():
+        # Iterated rather than listed with getmembers(): listing reads the
+        # whole archive, and extracting after it decompresses it again.
+        for member in handle:
+            # tarfile keeps every member it reads; each is read once here.
+            handle.members.clear()
             if not member.isfile():
                 continue
             payload = handle.extractfile(member)
