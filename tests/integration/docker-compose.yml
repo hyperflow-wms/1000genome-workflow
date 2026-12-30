@@ -20,7 +20,7 @@ services:
 
   # HyperFlow workflow engine
   hyperflow:
-    image: ${HF_ENGINE_IMAGE:-hyperflowwms/hyperflow:v1.11.3}
+    image: ${HF_ENGINE_IMAGE:-hyperflowwms/hyperflow:v1.12.0}
     container_name: hyperflow-engine
     depends_on:
       redis:
